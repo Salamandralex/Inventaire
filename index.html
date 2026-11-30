@@ -1,0 +1,989 @@
+```html
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mon Inventaire Courses - Scanner DLC/DLUO</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tesseract.js pour la reconnaissance optique de caractères (OCR) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Animation douce pour le viseur de scan */
+        @keyframes scanline {
+            0% { top: 10%; }
+            50% { top: 85%; }
+            100% { top: 10%; }
+        }
+        .scan-line {
+            position: absolute;
+            left: 5%;
+            right: 5%;
+            height: 2px;
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+            animation: scanline 2.2s infinite ease-in-out;
+        }
+        /* Masquer la scrollbar horizontale des filtres */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-28">
+
+    <!-- ==================== EN-TÊTE PRINCIPAL ==================== -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">Mon Inventaire</h1>
+                    <p class="text-xs text-slate-500 font-medium" id="header-subtitle">0 article en stock</p>
+                </div>
+            </div>
+
+            <!-- Bouton Notifications / Alertes -->
+            <div class="flex items-center gap-2">
+                <button onclick="handleNotificationButton()" id="notif-btn" class="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95" title="Activer ou tester les alertes">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    <span id="urgent-badge-dot" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-600 rounded-full ring-2 ring-white"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== CONTENU PRINCIPAL ==================== -->
+    <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+
+        <!-- Bannière d'alerte dynamique pour les produits urgents (<= 3 jours ou périmés) -->
+        <div id="urgent-alert-banner" class="hidden bg-red-50 border border-red-200 rounded-2xl p-4 shadow-sm">
+            <div class="flex items-start gap-3">
+                <div class="p-2 bg-red-100 text-red-700 rounded-xl shrink-0 mt-0.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <div class="flex-1">
+                    <h2 class="text-sm font-bold text-red-900" id="urgent-alert-title">Attention : produits à consommer vite !</h2>
+                    <p class="text-xs text-red-700 mt-1 leading-relaxed" id="urgent-alert-list"></p>
+                    <button onclick="sendBrowserAlert(true)" class="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-red-800 bg-red-100 hover:bg-red-200 px-3 py-1.5 rounded-lg transition">
+                        Tester la notification mobile
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barre de recherche et filtres rapides -->
+        <div class="space-y-3">
+            <div class="relative">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input type="text" id="search-input" oninput="renderInventory()" placeholder="Rechercher un produit, une marque..." class="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm">
+            </div>
+
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button onclick="setFilter('ALL')" data-filter="ALL" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white whitespace-nowrap transition">Tous</button>
+                <button onclick="setFilter('URGENT')" data-filter="URGENT" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap transition">Urgents (≤ 3j)</button>
+                <button onclick="setFilter('DLC')" data-filter="DLC" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap transition">DLC (Impérative)</button>
+                <button onclick="setFilter('DLUO')" data-filter="DLUO" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap transition">DLUO / DDM</button>
+            </div>
+        </div>
+
+        <!-- Liste des produits -->
+        <div id="inventory-list" class="space-y-3">
+            <!-- Injecté dynamiquement par JS -->
+        </div>
+
+        <!-- État vide -->
+        <div id="empty-state" class="hidden text-center py-14 px-4 bg-white rounded-2xl border border-dashed border-slate-300">
+            <div class="w-14 h-14 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                </svg>
+            </div>
+            <h3 class="text-base font-bold text-slate-800">Aucun produit trouvé</h3>
+            <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Scannez le code-barres d'un article ou modifiez vos filtres pour afficher votre stock.</p>
+        </div>
+    </main>
+
+    <!-- ==================== BOUTON FLOTTANT PRINCIPAL ==================== -->
+    <div class="fixed bottom-5 left-0 right-0 z-30 flex justify-center px-4 pointer-events-none">
+        <button onclick="openScannerFlow()" class="pointer-events-auto flex items-center gap-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-sm px-6 py-4 rounded-2xl shadow-lg shadow-emerald-600/30 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+            </svg>
+            <span>Scanner / Ajouter un article</span>
+        </button>
+    </div>
+
+    <!-- ==================== MODALE PLEIN ÉCRAN : FLUX EN 3 ÉTAPES ==================== -->
+    <div id="scanner-modal" class="hidden fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex flex-col">
+        
+        <!-- Barre supérieure de la modale -->
+        <div class="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between border-b border-slate-800 shrink-0">
+            <div class="flex items-center gap-2">
+                <span id="step-indicator" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-bold">Étape 1/3</span>
+                <h2 id="modal-title" class="text-base font-bold">Scanner le code-barres</h2>
+            </div>
+            <button onclick="closeScannerFlow()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- CONTENEUR ÉTAPE 1 : SCAN CODE-BARRES -->
+        <div id="step-1-barcode" class="flex-1 flex flex-col justify-between p-4 overflow-y-auto max-w-xl mx-auto w-full">
+            <!-- Aperçu Caméra -->
+            <div class="relative w-full aspect-[4/3] bg-black rounded-2xl overflow-hidden border border-slate-700 shadow-inner">
+                <video id="camera-video-1" class="w-full h-full object-cover" autoplay playsinline muted></video>
+                <!-- Cadre de visée -->
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div class="w-64 h-36 border-2 border-emerald-400 rounded-xl relative bg-emerald-500/5">
+                        <div class="scan-line"></div>
+                    </div>
+                </div>
+                <div id="camera-status-1" class="absolute bottom-3 left-3 right-3 bg-black/70 text-white text-xs text-center py-1.5 px-3 rounded-lg backdrop-blur-sm">
+                    Placez le code-barres dans le cadre vert
+                </div>
+            </div>
+
+            <!-- Saisie manuelle EAN & Codes de test -->
+            <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4 mt-4 space-y-3 text-white">
+                <p class="text-xs text-slate-300 font-medium">Ou saisissez le code-barres EAN manuellement :</p>
+                <div class="flex gap-2">
+                    <input type="text" id="manual-barcode-input" inputmode="numeric" placeholder="Ex: 3017620422003" class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+                    <button onclick="processBarcode(document.getElementById('manual-barcode-input').value)" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 rounded-xl text-sm font-bold transition shrink-0">
+                        Rechercher
+                    </button>
+                </div>
+
+                <!-- Raccourcis de test rapides -->
+                <div class="pt-1">
+                    <span class="text-[11px] text-slate-400 block mb-1.5">Codes réels pour tester rapidement :</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="processBarcode('3017620422003')" class="text-[11px] bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded-lg text-slate-200 transition">Nutella</button>
+                        <button onclick="processBarcode('3228857000166')" class="text-[11px] bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded-lg text-slate-200 transition">Pain de mie Harrys</button>
+                        <button onclick="processBarcode('3033490004743')" class="text-[11px] bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded-lg text-slate-200 transition">Yaourt Activia</button>
+                        <button onclick="goToStep3WithoutProduct()" class="text-[11px] bg-slate-700/60 hover:bg-slate-600 px-2.5 py-1.5 rounded-lg text-emerald-300 transition">Saisie sans code →</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTENEUR ÉTAPE 2 : SCAN OCR DATE DE PÉREMPTION -->
+        <div id="step-2-ocr" class="hidden flex-1 flex flex-col justify-between p-4 overflow-y-auto max-w-xl mx-auto w-full">
+            <!-- Bandeau produit détecté -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-3 flex items-center gap-3 text-white mb-3">
+                <img id="ocr-product-img" src="https://placehold.co/80x80/1e293b/94a3b8?text=Produit" onerror="this.src='https://placehold.co/80x80/1e293b/94a3b8?text=Produit'" alt="Produit" class="w-12 h-12 rounded-xl object-cover bg-slate-700 shrink-0">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <span id="off-loading-spinner" class="hidden w-3.5 h-3.5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></span>
+                        <h3 id="ocr-product-name" class="text-sm font-bold truncate">Recherche Open Food Facts...</h3>
+                    </div>
+                    <p id="ocr-product-brand" class="text-xs text-slate-400 truncate">Alignez maintenant la date imprimée</p>
+                </div>
+            </div>
+
+            <!-- Aperçu Caméra OCR -->
+            <div class="relative w-full aspect-[4/3] bg-black rounded-2xl overflow-hidden border border-slate-700">
+                <video id="camera-video-2" class="w-full h-full object-cover" autoplay playsinline muted></video>
+                <!-- Rectangle de visée précis pour la date -->
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <div id="ocr-target-box" class="w-64 h-20 border-2 border-emerald-400 rounded-xl bg-emerald-400/10 flex items-center justify-center">
+                        <span class="text-[11px] font-semibold text-emerald-200 bg-black/60 px-2 py-0.5 rounded">Alignez la date ici (JJ/MM/AAAA)</span>
+                    </div>
+                </div>
+                <!-- Overlay progression Tesseract OCR -->
+                <div id="ocr-processing-overlay" class="hidden absolute inset-0 bg-slate-900/85 flex flex-col items-center justify-center p-4 text-center text-white">
+                    <div class="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+                    <p class="text-sm font-bold" id="ocr-progress-text">Analyse optique de la date...</p>
+                    <p class="text-xs text-slate-400 mt-1">Extraction automatique via Tesseract.js</p>
+                </div>
+            </div>
+
+            <!-- Boutons d'action OCR -->
+            <div class="space-y-2.5 mt-4">
+                <button onclick="captureAndReadDate()" id="capture-ocr-btn" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white font-bold text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span>Capturer & Lire la date</span>
+                </button>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="toggleTorch()" id="torch-btn" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                        <span id="torch-btn-label">Torche : OFF</span>
+                    </button>
+                    <button onclick="goToStep3()" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition">
+                        Passer / Saisie manuelle →
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTENEUR ÉTAPE 3 : VALIDATION & ENREGISTREMENT -->
+        <div id="step-3-confirm" class="hidden flex-1 bg-slate-50 text-slate-900 p-4 overflow-y-auto">
+            <div class="max-w-xl mx-auto space-y-4">
+                
+                <!-- Résultat OCR si trouvé -->
+                <div id="ocr-result-banner" class="hidden p-3 rounded-xl text-xs font-medium flex items-center gap-2"></div>
+
+                <!-- Aperçu & Nom du produit -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex items-center gap-3">
+                        <img id="form-product-img" src="https://placehold.co/80x80/e2e8f0/64748b?text=Article" onerror="this.src='https://placehold.co/80x80/e2e8f0/64748b?text=Article'" alt="Aperçu" class="w-14 h-14 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0">
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Nom de l'article *</label>
+                            <input type="text" id="form-name" placeholder="Ex: Yaourts nature x4" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Marque (optionnel)</label>
+                        <input type="text" id="form-brand" placeholder="Ex: Danone, Bio Village..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Type de date (DLC / DLUO) & Sélecteur Calendrier -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                    <label class="block text-xs font-semibold text-slate-500">Type de date de péremption</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="selectDateType('DLC')" id="btn-type-DLC" class="py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold text-left transition">
+                            <div>DLC (Impérative)</div>
+                            <div class="text-[10px] font-normal opacity-80 mt-0.5">À consommer jusqu'au</div>
+                        </button>
+                        <button type="button" onclick="selectDateType('DLUO')" id="btn-type-DLUO" class="py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold text-left transition">
+                            <div>DLUO / DDM</div>
+                            <div class="text-[10px] font-normal opacity-80 mt-0.5">De préférence avant le</div>
+                        </button>
+                    </div>
+
+                    <div class="pt-1">
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Date de péremption *</label>
+                        <input type="date" id="form-date" class="w-full px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Quantité -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-sm font-bold text-slate-800 block">Quantité en stock</span>
+                        <span class="text-xs text-slate-500">Nombre d'unités identiques</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button type="button" onclick="adjustFormQty(-1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-lg text-slate-700 active:scale-95 transition">-</button>
+                        <span id="form-qty" class="text-lg font-extrabold w-6 text-center">1</span>
+                        <button type="button" onclick="adjustFormQty(1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-lg text-slate-700 active:scale-95 transition">+</button>
+                    </div>
+                </div>
+
+                <!-- Bouton Enregistrer -->
+                <button onclick="saveProductToInventory()" class="w-full py-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-sm rounded-2xl shadow-lg shadow-emerald-600/20 transition">
+                    Enregistrer dans l'inventaire
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Canvas caché pour capture d'image OCR -->
+    <canvas id="ocr-canvas" class="hidden"></canvas>
+
+    <!-- Toast de notification interne -->
+    <div id="toast-msg" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg transition-opacity"></div>
+
+    <!-- ==================== LOGIQUE JAVASCRIPT ==================== -->
+    <script>
+        // --- ÉTAT GLOBAL DE L'APPLICATION ---
+        const STORAGE_KEY = 'grocery_inventory_v1';
+        let inventory = [];
+        let activeFilter = 'ALL';
+        let currentStream = null;
+        let barcodeScanInterval = null;
+        let torchActive = false;
+
+        // Données temporaires du produit en cours d'ajout
+        let draftProduct = {
+            barcode: '',
+            name: '',
+            brand: '',
+            image: '',
+            dateType: 'DLC',
+            expiryDate: '', // format YYYY-MM-DD
+            quantity: 1
+        };
+
+        // --- INITIALISATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadInventory();
+            renderInventory();
+            checkAndTriggerAutoNotification();
+        });
+
+        // Charger depuis localStorage (avec exemples réalistes au 1er lancement)
+        function loadInventory() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                try {
+                    inventory = JSON.parse(raw);
+                    return;
+                } catch (e) {
+                    console.error("Erreur lecture localStorage", e);
+                }
+            }
+            // Exemples initiaux pour tester immédiatement les codes couleur et alertes
+            const today = new Date();
+            const addDays = (days) => {
+                const d = new Date(today);
+                d.setDate(d.getDate() + days);
+                return d.toISOString().split('T')[0];
+            };
+
+            inventory = [
+                {
+                    id: 'demo-1',
+                    barcode: '3033490004743',
+                    name: 'Yaourts Activia Nature x4',
+                    brand: 'Danone',
+                    image: 'https://placehold.co/100x100/fee2e2/b91c1c?text=Yaourt',
+                    dateType: 'DLC',
+                    expiryDate: addDays(1), // Demain (Urgent Rouge)
+                    quantity: 1
+                },
+                {
+                    id: 'demo-2',
+                    barcode: '3228857000166',
+                    name: 'Pain de Mie Complet',
+                    brand: 'Harrys',
+                    image: 'https://placehold.co/100x100/ffedd5/c2410c?text=Pain',
+                    dateType: 'DLUO',
+                    expiryDate: addDays(5), // Dans 5 jours (Orange)
+                    quantity: 1
+                },
+                {
+                    id: 'demo-3',
+                    barcode: '3017620422003',
+                    name: 'Pâte à tartiner Nutella 400g',
+                    brand: 'Ferrero',
+                    image: 'https://placehold.co/100x100/dcfce7/15803d?text=Nutella',
+                    dateType: 'DLUO',
+                    expiryDate: addDays(120), // Dans 4 mois (Vert)
+                    quantity: 2
+                }
+            ];
+            saveInventory();
+        }
+
+        function saveInventory() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
+        }
+
+        // --- CALCUL DES JOURS RESTANTS & STATUT COULEUR ---
+        function getDaysRemaining(dateStr) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const target = new Date(dateStr + 'T00:00:00');
+            const diffTime = target - today;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        function formatDateFR(dateStr) {
+            if (!dateStr) return '--/--/----';
+            const [y, m, d] = dateStr.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function getStatusConfig(days) {
+            if (days < 0) {
+                return {
+                    label: `Périmé (${Math.abs(days)}j)`,
+                    badgeBg: 'bg-red-900 text-white',
+                    borderClass: 'border-l-4 border-l-red-900',
+                    textClass: 'text-red-900 font-extrabold'
+                };
+            }
+            if (days === 0) {
+                return {
+                    label: "Expire aujourd'hui !",
+                    badgeBg: 'bg-red-600 text-white',
+                    borderClass: 'border-l-4 border-l-red-600',
+                    textClass: 'text-red-600 font-bold'
+                };
+            }
+            if (days <= 3) {
+                return {
+                    label: `Dans ${days} jour${days > 1 ? 's' : ''}`,
+                    badgeBg: 'bg-red-100 text-red-700',
+                    borderClass: 'border-l-4 border-l-red-600',
+                    textClass: 'text-red-600 font-bold'
+                };
+            }
+            if (days <= 7) {
+                return {
+                    label: `Dans ${days} jours`,
+                    badgeBg: 'bg-amber-100 text-amber-800',
+                    borderClass: 'border-l-4 border-l-amber-500',
+                    textClass: 'text-amber-700 font-semibold'
+                };
+            }
+            return {
+                label: `Dans ${days} jours`,
+                badgeBg: 'bg-emerald-100 text-emerald-800',
+                borderClass: 'border-l-4 border-l-emerald-500',
+                textClass: 'text-emerald-700 font-medium'
+            };
+        }
+
+        // --- AFFICHAGE DE L'INVENTAIRE ---
+        function setFilter(filter) {
+            activeFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.dataset.filter === filter) {
+                    btn.className = 'filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white whitespace-nowrap transition';
+                } else {
+                    btn.className = 'filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap transition';
+                }
+            });
+            renderInventory();
+        }
+
+        function renderInventory() {
+            const listEl = document.getElementById('inventory-list');
+            const emptyEl = document.getElementById('empty-state');
+            const searchQuery = document.getElementById('search-input').value.trim().toLowerCase();
+
+            // Tri automatique du plus urgent au moins urgent
+            const sorted = [...inventory].sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
+
+            // Mise à jour compteur et bannière d'alerte globale
+            const urgentItems = sorted.filter(item => getDaysRemaining(item.expiryDate) <= 3);
+            updateAlertsUI(sorted.length, urgentItems);
+
+            // Application des filtres et de la recherche
+            const filtered = sorted.filter(item => {
+                const days = getDaysRemaining(item.expiryDate);
+                if (activeFilter === 'URGENT' && days > 3) return false;
+                if (activeFilter === 'DLC' && item.dateType !== 'DLC') return false;
+                if (activeFilter === 'DLUO' && item.dateType !== 'DLUO') return false;
+
+                if (searchQuery) {
+                    const matchName = item.name.toLowerCase().includes(searchQuery);
+                    const matchBrand = (item.brand || '').toLowerCase().includes(searchQuery);
+                    return matchName || matchBrand;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            listEl.innerHTML = filtered.map(item => {
+                const days = getDaysRemaining(item.expiryDate);
+                const status = getStatusConfig(days);
+                const fallbackImg = `https://placehold.co/100x100/f1f5f9/64748b?text=${encodeURIComponent(item.name.substring(0, 2).toUpperCase())}`;
+
+                return `
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 ${status.borderClass} flex items-center gap-3.5 transition">
+                    <img src="${item.image || fallbackImg}" onerror="this.src='${fallbackImg}'" alt="${item.name}" class="w-14 h-14 rounded-xl object-cover bg-slate-100 border border-slate-100 shrink-0">
+                    
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-1.5 mb-0.5">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide ${item.dateType === 'DLC' ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800'}">
+                                ${item.dateType}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${status.badgeBg}">
+                                ${status.label}
+                            </span>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</h3>
+                        <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                            ${item.brand ? `<span class="truncate max-w-[110px] font-medium">${escapeHtml(item.brand)}</span><span>•</span>` : ''}
+                            <span class="${status.textClass}">${formatDateFR(item.expiryDate)}</span>
+                        </div>
+                    </div>
+
+                    <!-- Contrôles Quantité & Suppression -->
+                    <div class="flex flex-col items-end gap-1.5 shrink-0">
+                        <button onclick="deleteProduct('${item.id}')" class="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition" title="Supprimer l'article">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                        <div class="flex items-center bg-slate-100 rounded-lg p-0.5">
+                            <button onclick="updateQuantity('${item.id}', -1)" class="w-6 h-6 flex items-center justify-center text-slate-700 font-bold text-sm hover:bg-white rounded-md transition">-</button>
+                            <span class="px-2 text-xs font-extrabold text-slate-900">${item.quantity}</span>
+                            <button onclick="updateQuantity('${item.id}', 1)" class="w-6 h-6 flex items-center justify-center text-slate-700 font-bold text-sm hover:bg-white rounded-md transition">+</button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function updateQuantity(id, delta) {
+            const idx = inventory.findIndex(p => p.id === id);
+            if (idx === -1) return;
+            inventory[idx].quantity += delta;
+            if (inventory[idx].quantity <= 0) {
+                inventory.splice(idx, 1);
+                showToast("Article retiré de l'inventaire");
+            }
+            saveInventory();
+            renderInventory();
+        }
+
+        function deleteProduct(id) {
+            inventory = inventory.filter(p => p.id !== id);
+            saveInventory();
+            renderInventory();
+            showToast("Article supprimé");
+        }
+
+        // --- GESTION DES ALERTES & NOTIFICATIONS ---
+        function updateAlertsUI(totalCount, urgentItems) {
+            const subtitle = document.getElementById('header-subtitle');
+            const banner = document.getElementById('urgent-alert-banner');
+            const dot = document.getElementById('urgent-badge-dot');
+
+            subtitle.textContent = `${totalCount} article${totalCount > 1 ? 's' : ''} en stock` +
+                (urgentItems.length > 0 ? ` • ${urgentItems.length} urgent${urgentItems.length > 1 ? 's' : ''}` : '');
+
+            if (urgentItems.length > 0) {
+                banner.classList.remove('hidden');
+                dot.classList.remove('hidden');
+                document.getElementById('urgent-alert-title').textContent =
+                    `${urgentItems.length} produit${urgentItems.length > 1 ? 's' : ''} arrive${urgentItems.length > 1 ? 'nt' : ''} à échéance !`;
+                document.getElementById('urgent-alert-list').textContent =
+                    urgentItems.map(i => `${i.name} (${formatDateFR(i.expiryDate)})`).join(', ');
+            } else {
+                banner.classList.add('hidden');
+                dot.classList.add('hidden');
+            }
+        }
+
+        async function handleNotificationButton() {
+            if (!('Notification' in window)) {
+                showToast("Notifications non supportées par ce navigateur");
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                sendBrowserAlert(true);
+            } else if (Notification.permission !== 'denied') {
+                const perm = await Notification.requestPermission();
+                if (perm === 'granted') {
+                    showToast("Alertes activées !");
+                    sendBrowserAlert(true);
+                } else {
+                    showToast("Permission de notification refusée");
+                }
+            } else {
+                showToast("Notifications bloquées dans les réglages du navigateur");
+            }
+        }
+
+        function checkAndTriggerAutoNotification() {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                sendBrowserAlert(false);
+            }
+        }
+
+        function sendBrowserAlert(isManualTest) {
+            const urgentItems = inventory.filter(item => getDaysRemaining(item.expiryDate) <= 3);
+            if (urgentItems.length === 0 && !isManualTest) return;
+
+            const title = urgentItems.length > 0
+                ? `⚠️ ${urgentItems.length} produit(s) bientôt périmé(s)`
+                : "✅ Inventaire Courses : Tout est frais !";
+            const body = urgentItems.length > 0
+                ? `À consommer rapidement : ${urgentItems.map(i => i.name).join(', ')}`
+                : "Aucun produit n'expire dans les 3 prochains jours.";
+
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification(title, { body });
+                if (isManualTest) showToast("Notification envoyée !");
+            } else if (isManualTest) {
+                handleNotificationButton();
+            }
+        }
+
+        // --- FLUX D'AJOUT EN 3 ÉTAPES & CAMÉRA ---
+        async function openScannerFlow() {
+            draftProduct = {
+                barcode: '',
+                name: '',
+                brand: '',
+                image: '',
+                dateType: 'DLC',
+                expiryDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+                quantity: 1
+            };
+            document.getElementById('manual-barcode-input').value = '';
+            document.getElementById('scanner-modal').classList.remove('hidden');
+            showStep(1);
+            await startCamera('camera-video-1');
+            startBarcodeDetectionLoop();
+        }
+
+        function closeScannerFlow() {
+            stopCamera();
+            document.getElementById('scanner-modal').classList.add('hidden');
+        }
+
+        function showStep(step) {
+            document.getElementById('step-1-barcode').classList.toggle('hidden', step !== 1);
+            document.getElementById('step-2-ocr').classList.toggle('hidden', step !== 2);
+            document.getElementById('step-3-confirm').classList.toggle('hidden', step !== 3);
+
+            const titles = {
+                1: 'Scanner le code-barres',
+                2: 'Lire la date (DLC / DLUO)',
+                3: 'Valider l\'article'
+            };
+            document.getElementById('step-indicator').textContent = `Étape ${step}/3`;
+            document.getElementById('modal-title').textContent = titles[step];
+        }
+
+        async function startCamera(videoElementId) {
+            stopCamera();
+            const video = document.getElementById(videoElementId);
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                video.srcObject = currentStream;
+                torchActive = false;
+                updateTorchButton();
+            } catch (err) {
+                console.warn("Caméra indisponible :", err);
+                const statusEl = document.getElementById('camera-status-1');
+                if (statusEl) statusEl.textContent = "Caméra non accessible — Utilisez la saisie EAN ci-dessous";
+            }
+        }
+
+        function stopCamera() {
+            if (barcodeScanInterval) {
+                clearInterval(barcodeScanInterval);
+                barcodeScanInterval = null;
+            }
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+            }
+            torchActive = false;
+        }
+
+        async function toggleTorch() {
+            if (!currentStream) return;
+            const track = currentStream.getVideoTracks()[0];
+            if (!track) return;
+            const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+            if (!capabilities.torch) {
+                showToast("Torche non supportée sur cet appareil");
+                return;
+            }
+            try {
+                torchActive = !torchActive;
+                await track.applyConstraints({ advanced: [{ torch: torchActive }] });
+                updateTorchButton();
+            } catch (e) {
+                showToast("Impossible d'activer la torche");
+            }
+        }
+
+        function updateTorchButton() {
+            const label = document.getElementById('torch-btn-label');
+            if (label) label.textContent = torchActive ? 'Torche : ON' : 'Torche : OFF';
+        }
+
+        // --- ÉTAPE 1 : DÉTECTION CODE-BARRES + OPEN FOOD FACTS ---
+        function startBarcodeDetectionLoop() {
+            if (!('BarcodeDetector' in window)) {
+                document.getElementById('camera-status-1').textContent =
+                    "Auto-scan non supporté sur ce navigateur — Saisissez le code EAN";
+                return;
+            }
+            const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+            const video = document.getElementById('camera-video-1');
+
+            barcodeScanInterval = setInterval(async () => {
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    try {
+                        const barcodes = await detector.detect(video);
+                        if (barcodes.length > 0 && barcodes[0].rawValue) {
+                            clearInterval(barcodeScanInterval);
+                            barcodeScanInterval = null;
+                            processBarcode(barcodes[0].rawValue);
+                        }
+                    } catch (e) { /* Ignorer erreur frame */ }
+                }
+            }, 400);
+        }
+
+        async function processBarcode(code) {
+            const cleanCode = (code || '').trim();
+            if (!cleanCode) {
+                showToast("Veuillez entrer un code-barres valide");
+                return;
+            }
+
+            draftProduct.barcode = cleanCode;
+            draftProduct.name = `Produit (${cleanCode})`;
+            draftProduct.brand = '';
+            draftProduct.image = '';
+
+            // Passage immédiat à l'étape 2 (OCR) pendant que Open Food Facts charge
+            showStep(2);
+            document.getElementById('ocr-product-name').textContent = "Recherche Open Food Facts...";
+            document.getElementById('ocr-product-brand').textContent = `Code EAN : ${cleanCode}`;
+            document.getElementById('off-loading-spinner').classList.remove('hidden');
+            await startCamera('camera-video-2');
+
+            // Requête API Open Food Facts
+            try {
+                const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(cleanCode)}.json`);
+                const data = await res.json();
+                if (data.status === 1 && data.product) {
+                    draftProduct.name = data.product.product_name_fr || data.product.product_name || draftProduct.name;
+                    draftProduct.brand = data.product.brands || '';
+                    draftProduct.image = data.product.image_front_small_url || data.product.image_url || '';
+                }
+            } catch (e) {
+                console.warn("Erreur Open Food Facts :", e);
+            } finally {
+                document.getElementById('off-loading-spinner').classList.add('hidden');
+                document.getElementById('ocr-product-name').textContent = draftProduct.name;
+                document.getElementById('ocr-product-brand').textContent = draftProduct.brand || `Code EAN : ${cleanCode}`;
+                if (draftProduct.image) {
+                    document.getElementById('ocr-product-img').src = draftProduct.image;
+                }
+            }
+        }
+
+        function goToStep3WithoutProduct() {
+            stopCamera();
+            showStep3(null);
+        }
+
+        // --- ÉTAPE 2 : OCR TESSERACT.JS & PARSEUR DE DATES ---
+        async function captureAndReadDate() {
+            const video = document.getElementById('camera-video-2');
+            const canvas = document.getElementById('ocr-canvas');
+            const overlay = document.getElementById('ocr-processing-overlay');
+            const progressText = document.getElementById('ocr-progress-text');
+
+            if (!video.videoWidth) {
+                showToast("Caméra non prête, passage en saisie manuelle");
+                goToStep3(false);
+                return;
+            }
+
+            // Découpe de la zone centrale ciblée pour accélérer et fiabiliser l'OCR
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const cropW = Math.floor(vw * 0.75);
+            const cropH = Math.floor(vh * 0.30);
+            const cropX = Math.floor((vw - cropW) / 2);
+            const cropY = Math.floor((vh - cropH) / 2);
+
+            canvas.width = cropW;
+            canvas.height = cropH;
+            const ctx = canvas.getContext('2d');
+            // Légère amélioration du contraste en niveaux de gris
+            ctx.filter = 'contrast(140%) grayscale(100%)';
+            ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+            overlay.classList.remove('hidden');
+            progressText.textContent = "Lecture de la date en cours...";
+
+            try {
+                const result = await Tesseract.recognize(canvas, 'eng', {
+                    logger: m => {
+                        if (m.status === 'recognizing text') {
+                            progressText.textContent = `Analyse optique : ${Math.round(m.progress * 100)}%`;
+                        }
+                    }
+                });
+
+                const rawText = result.data.text || '';
+                const extractedDate = parseExpiryDateFromOCR(rawText);
+
+                overlay.classList.add('hidden');
+                if (extractedDate) {
+                    draftProduct.expiryDate = extractedDate;
+                    goToStep3(true);
+                } else {
+                    goToStep3(false);
+                }
+            } catch (err) {
+                console.error("Erreur OCR :", err);
+                overlay.classList.add('hidden');
+                goToStep3(false);
+            }
+        }
+
+        // Parseur Regex pour formats JJ/MM/AAAA, JJ.MM.AA, MM/AAAA
+        function parseExpiryDateFromOCR(rawText) {
+            const clean = rawText.toUpperCase().replace(/O/g, '0').replace(/I/g, '1');
+
+            // 1. JJ/MM/AAAA ou JJ.MM.AAAA ou JJ-MM-AAAA
+            const fullMatch = clean.match(/\b(0?[1-9]|[12][0-9]|3[01])[/.\-\s](0?[1-9]|1[0-2])[/.\-\s](20\d{2})\b/);
+            if (fullMatch) {
+                return buildValidIsoDate(parseInt(fullMatch[3]), parseInt(fullMatch[2]), parseInt(fullMatch[1]));
+            }
+
+            // 2. JJ/MM/AA ou JJ.MM.AA
+            const shortMatch = clean.match(/\b(0?[1-9]|[12][0-9]|3[01])[/.\-\s](0?[1-9]|1[0-2])[/.\-\s](\d{2})\b/);
+            if (shortMatch) {
+                return buildValidIsoDate(2000 + parseInt(shortMatch[3]), parseInt(shortMatch[2]), parseInt(shortMatch[1]));
+            }
+
+            // 3. MM/AAAA (dernier jour du mois)
+            const monthYearMatch = clean.match(/\b(0?[1-9]|1[0-2])[/.\-\s](20\d{2})\b/);
+            if (monthYearMatch) {
+                const year = parseInt(monthYearMatch[2]);
+                const month = parseInt(monthYearMatch[1]);
+                const lastDay = new Date(year, month, 0).getDate();
+                return buildValidIsoDate(year, month, lastDay);
+            }
+
+            return null;
+        }
+
+        function buildValidIsoDate(year, month, day) {
+            if (year < 2024 || year > 2040) return null;
+            const d = new Date(year, month - 1, day);
+            if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+            const mm = String(month).padStart(2, '0');
+            const dd = String(day).padStart(2, '0');
+            return `${year}-${mm}-${dd}`;
+        }
+
+        // --- ÉTAPE 3 : FORMULAIRE DE VALIDATION ---
+        function goToStep3(ocrSuccess = null) {
+            stopCamera();
+            showStep(3);
+
+            document.getElementById('form-name').value = draftProduct.name;
+            document.getElementById('form-brand').value = draftProduct.brand;
+            document.getElementById('form-date').value = draftProduct.expiryDate;
+            document.getElementById('form-qty').textContent = draftProduct.quantity;
+            selectDateType(draftProduct.dateType);
+
+            if (draftProduct.image) {
+                document.getElementById('form-product-img').src = draftProduct.image;
+            } else {
+                document.getElementById('form-product-img').src = 'https://placehold.co/80x80/e2e8f0/64748b?text=Article';
+            }
+
+            const banner = document.getElementById('ocr-result-banner');
+            if (ocrSuccess === true) {
+                banner.className = 'p-3 rounded-xl text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-2';
+                banner.textContent = `✓ Date détectée automatiquement : ${formatDateFR(draftProduct.expiryDate)}`;
+                banner.classList.remove('hidden');
+            } else if (ocrSuccess === false) {
+                banner.className = 'p-3 rounded-xl text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-2';
+                banner.textContent = "Date illisible par OCR — Veuillez la sélectionner ci-dessous.";
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function selectDateType(type) {
+            draftProduct.dateType = type;
+            const btnDlc = document.getElementById('btn-type-DLC');
+            const btnDluo = document.getElementById('btn-type-DLUO');
+
+            if (type === 'DLC') {
+                btnDlc.className = 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold text-left transition';
+                btnDluo.className = 'py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold text-left transition';
+            } else {
+                btnDluo.className = 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold text-left transition';
+                btnDlc.className = 'py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold text-left transition';
+            }
+        }
+
+        function adjustFormQty(delta) {
+            draftProduct.quantity = Math.max(1, draftProduct.quantity + delta);
+            document.getElementById('form-qty').textContent = draftProduct.quantity;
+        }
+
+        function saveProductToInventory() {
+            const nameVal = document.getElementById('form-name').value.trim();
+            const brandVal = document.getElementById('form-brand').value.trim();
+            const dateVal = document.getElementById('form-date').value;
+
+            if (!nameVal) {
+                showToast("Veuillez renseigner le nom du produit");
+                return;
+            }
+            if (!dateVal) {
+                showToast("Veuillez choisir une date de péremption");
+                return;
+            }
+
+            inventory.push({
+                id: 'prod-' + Date.now(),
+                barcode: draftProduct.barcode,
+                name: nameVal,
+                brand: brandVal,
+                image: draftProduct.image,
+                dateType: draftProduct.dateType,
+                expiryDate: dateVal,
+                quantity: draftProduct.quantity
+            });
+
+            saveInventory();
+            renderInventory();
+            closeScannerFlow();
+            showToast(`"${nameVal}" ajouté à l'inventaire !`);
+        }
+
+        // --- UTILITAIRES ---
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
+```
