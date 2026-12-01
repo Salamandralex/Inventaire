@@ -19,16 +19,16 @@
         <h1 class="text-lg font-bold leading-tight">Inventaire Courses</h1>
         <div class="flex items-center gap-1.5 text-xs text-emerald-100 mt-0.5">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>
-          <span id="syncStatusText">Prêt</span>
+          <span id="syncStatusText">Chargement script...</span>
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="syncFromFirebase(true)" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <button type="button" data-action="sync" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
+          <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </button>
-        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow">Firebase</span>
+        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow">v5</span>
       </div>
     </div>
   </header>
@@ -36,31 +36,29 @@
   <div id="alertBanner" class="hidden bg-red-600 text-white px-4 py-2.5 text-sm shadow">
     <div class="max-w-lg mx-auto flex items-center justify-between">
       <span id="alertBannerText" class="font-medium"></span>
-      <button onclick="setFilter('urgent')" class="underline font-bold ml-2">Voir</button>
+      <button type="button" data-action="filter" data-val="urgent" class="underline font-bold ml-2">Voir</button>
     </div>
   </div>
 
   <main class="flex-1 max-w-lg w-full mx-auto p-4 pb-24">
-    <!-- VUE 1 : LISTE -->
     <section id="viewInventory">
       <div class="mb-4 space-y-2.5">
-        <input type="text" id="searchInput" oninput="renderInventory()" placeholder="Rechercher un produit..."
+        <input type="text" id="searchInput" placeholder="Rechercher un produit..."
           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm" />
         <div class="flex gap-2 overflow-x-auto pb-1">
-          <button onclick="setFilter('all')" data-filter="all" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white">Tous</button>
-          <button onclick="setFilter('urgent')" data-filter="urgent" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Urgents (≤ 3j)</button>
-          <button onclick="setFilter('DLC')" data-filter="DLC" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">DLC</button>
-          <button onclick="setFilter('DLUO')" data-filter="DLUO" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">DLUO</button>
+          <button type="button" data-action="filter" data-val="all" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white">Tous</button>
+          <button type="button" data-action="filter" data-val="urgent" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Urgents (≤ 3j)</button>
+          <button type="button" data-action="filter" data-val="DLC" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">DLC</button>
+          <button type="button" data-action="filter" data-val="DLUO" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">DLUO</button>
         </div>
       </div>
       <div id="productList" class="space-y-3"></div>
     </section>
 
-    <!-- VUE 2 : SCANNER -->
     <section id="viewScanBarcode" class="hidden space-y-4">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-bold">1/2 — Scanner le code-barres</h2>
-        <button onclick="switchView('viewInventory')" class="text-sm text-slate-500 underline">Annuler</button>
+        <button type="button" data-action="home" class="text-sm text-slate-500 underline">Annuler</button>
       </div>
       <div class="relative bg-black rounded-2xl overflow-hidden aspect-[4/3]">
         <video id="videoBarcode" autoplay playsinline class="w-full h-full object-cover"></video>
@@ -75,12 +73,11 @@
         <label class="text-xs font-semibold text-slate-600 block">Ou saisir le code-barres :</label>
         <div class="flex gap-2">
           <input type="text" id="manualBarcodeInput" inputmode="numeric" placeholder="Ex: 3017620422003" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
-          <button onclick="onBarcodeFound(document.getElementById('manualBarcodeInput').value.trim())" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">OK</button>
+          <button type="button" data-action="manualCode" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">OK</button>
         </div>
       </div>
     </section>
 
-    <!-- VUE 3 : VALIDATION -->
     <section id="viewConfirm" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
       <div class="flex items-center gap-3">
         <img id="confirmProductImg" src="" alt="" class="hidden w-16 h-16 rounded-xl object-contain bg-slate-50 border shrink-0" />
@@ -101,15 +98,15 @@
         <div>
           <label class="text-xs font-semibold text-slate-600">Quantité</label>
           <div class="flex items-center mt-1 border border-slate-300 rounded-lg overflow-hidden">
-            <button type="button" onclick="adjustQty(-1)" class="px-2.5 py-2 bg-slate-100 font-bold text-sm">-</button>
+            <button type="button" data-action="formQty" data-val="-1" class="px-2.5 py-2 bg-slate-100 font-bold text-sm">-</button>
             <input type="number" id="confirmQty" value="1" min="1" class="w-full text-center text-sm font-bold" />
-            <button type="button" onclick="adjustQty(1)" class="px-2.5 py-2 bg-slate-100 font-bold text-sm">+</button>
+            <button type="button" data-action="formQty" data-val="1" class="px-2.5 py-2 bg-slate-100 font-bold text-sm">+</button>
           </div>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" id="btnTypeDLC" onclick="selectDateType('DLC')" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
-        <button type="button" id="btnTypeDLUO" onclick="selectDateType('DLUO')" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
+        <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
+        <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
       </div>
       <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
         <div class="flex items-center justify-between">
@@ -117,147 +114,388 @@
           <span id="formattedPreview" class="text-xs font-bold text-emerald-700"></span>
         </div>
         <div class="flex items-center gap-2">
-          <input type="tel" id="quickDay" maxlength="2" placeholder="JJ" oninput="handleQuickDateInput(this, 'quickMonth')" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
+          <input type="tel" id="quickDay" maxlength="2" placeholder="JJ" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
           <span class="text-slate-400 font-bold">/</span>
-          <input type="tel" id="quickMonth" maxlength="2" placeholder="MM" oninput="handleQuickDateInput(this, 'quickYear')" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
+          <input type="tel" id="quickMonth" maxlength="2" placeholder="MM" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
           <span class="text-slate-400 font-bold">/ 20</span>
-          <input type="tel" id="quickYear" maxlength="2" placeholder="AA" oninput="handleQuickDateInput(this, null)" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
+          <input type="tel" id="quickYear" maxlength="2" placeholder="AA" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
         </div>
         <div class="grid grid-cols-4 gap-1.5">
-          <button type="button" onclick="setRelativeDate(3, 0)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 j</button>
-          <button type="button" onclick="setRelativeDate(7, 0)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+7 j</button>
-          <button type="button" onclick="setRelativeDate(14, 0)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+14 j</button>
-          <button type="button" onclick="setRelativeDate(0, 1)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 mois</button>
-          <button type="button" onclick="setRelativeDate(0, 3)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 mois</button>
-          <button type="button" onclick="setRelativeDate(0, 6)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+6 mois</button>
-          <button type="button" onclick="setRelativeDate(0, 12)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 an</button>
-          <input type="date" id="confirmExpiry" onchange="syncQuickFieldsFromIso(this.value)" class="px-1 bg-white border rounded-lg text-[10px]" />
+          <button type="button" data-action="relDate" data-days="3" data-months="0" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 j</button>
+          <button type="button" data-action="relDate" data-days="7" data-months="0" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+7 j</button>
+          <button type="button" data-action="relDate" data-days="14" data-months="0" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+14 j</button>
+          <button type="button" data-action="relDate" data-days="0" data-months="1" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 mois</button>
+          <button type="button" data-action="relDate" data-days="0" data-months="3" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 mois</button>
+          <button type="button" data-action="relDate" data-days="0" data-months="6" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+6 mois</button>
+          <button type="button" data-action="relDate" data-days="0" data-months="12" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 an</button>
+          <input type="date" id="confirmExpiry" class="px-1 bg-white border rounded-lg text-[10px]" />
         </div>
       </div>
       <div class="flex gap-2">
-        <button onclick="switchView('viewInventory')" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
-        <button onclick="saveProduct()" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
+        <button type="button" data-action="home" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
+        <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
       </div>
     </section>
   </main>
 
-  <button id="fabScan" onclick="startBarcodeScan()" class="fixed bottom-5 right-5 bg-emerald-700 text-white font-bold px-5 py-3.5 rounded-full shadow-lg flex items-center gap-2 z-20">
-    <span>+ Scanner</span>
+  <button type="button" id="fabScan" data-action="scan" class="fixed bottom-5 right-5 bg-emerald-700 text-white font-bold px-5 py-3.5 rounded-full shadow-lg flex items-center gap-2 z-20">
+    <span class="pointer-events-none">+ Scanner</span>
   </button>
 
   <script>
-    window.onerror = function(msg) {
-      document.getElementById('syncStatusText').textContent = 'Erreur JS: ' + msg;
-    };
+    var FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
+    var CACHE_KEY = "grocery_inventory_v5";
+    var inventory = [];
+    var currentFilter = "all";
+    var activeStream = null;
+    var scanTimer = null;
+    var scannedCode = "";
+    var productImg = "";
+    var dateType = "DLC";
+    var isWriting = false;
 
-    const FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-    const LOCAL_CACHE_KEY = 'grocery_inventory_v4';
-
-    let inventory = JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY) || '[]');
-    let currentFilter = 'all';
-    let activeStream = null;
-    let barcodeScanInterval = null;
-    let currentScannedBarcode = '';
-    let currentProductImage = '';
-    let selectedDateType = 'DLC';
-    let isWriting = false;
-
-    function updateSyncUI(state, text) {
-      document.getElementById('syncStatusText').textContent = text;
-      document.getElementById('syncDot').className = 'w-2 h-2 rounded-full inline-block ' + (
-        state === 'connected' ? 'bg-green-400' : state === 'syncing' ? 'bg-sky-300 animate-ping' : 'bg-red-400'
-      );
+    try {
+      inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
+    } catch (e) {
+      inventory = [];
     }
 
-    async function syncFromFirebase(showSpinner) {
-      if (showSpinner) updateSyncUI('syncing', 'Lecture Firebase...');
-      try {
-        const res = await fetch(FIREBASE_URL + '/inventaire.json?t=' + Date.now());
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        const remoteList = data ? Object.values(data).filter(Boolean) : [];
-        inventory = remoteList;
-        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(inventory));
-        renderInventory();
-        const h = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        document.getElementById('btnDbLabel').textContent = 'Connecté';
-        updateSyncUI('connected', 'Synchronisé (' + h + ')');
-      } catch (err) {
-        updateSyncUI('error', 'Erreur : ' + err.message);
-      }
+    function setStatus(state, text) {
+      document.getElementById("syncStatusText").textContent = text;
+      var dot = document.getElementById("syncDot");
+      if (state === "ok") dot.className = "w-2 h-2 rounded-full bg-green-400 inline-block";
+      else if (state === "wait") dot.className = "w-2 h-2 rounded-full bg-sky-300 animate-ping inline-block";
+      else dot.className = "w-2 h-2 rounded-full bg-red-400 inline-block";
     }
 
-    async function writeItem(item) {
-      isWriting = true;
-      updateSyncUI('syncing', 'Envoi...');
-      try {
-        const res = await fetch(FIREBASE_URL + '/inventaire/' + item.id + '.json', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(item)
+    function syncFirebase(manual) {
+      if (manual) setStatus("wait", "Synchronisation...");
+      fetch(FIREBASE_URL + "/inventaire.json?t=" + Date.now())
+        .then(function(res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function(data) {
+          var list = [];
+          if (data) {
+            for (var k in data) {
+              if (data[k]) list.push(data[k]);
+            }
+          }
+          inventory = list;
+          localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+          renderInventory();
+          var now = new Date();
+          var h = ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2) + ":" + ("0" + now.getSeconds()).slice(-2);
+          document.getElementById("btnDbLabel").textContent = "Connecté";
+          setStatus("ok", "Synchronisé (" + h + ")");
+        })
+        .catch(function(err) {
+          setStatus("err", "Erreur : " + err.message);
         });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        updateSyncUI('connected', 'Sauvegardé');
-      } catch (err) {
-        updateSyncUI('error', 'Échec : ' + err.message);
-      } finally {
-        isWriting = false;
-      }
     }
 
-    async function removeItem(id) {
+    function writeItem(item) {
       isWriting = true;
-      try {
-        await fetch(FIREBASE_URL + '/inventaire/' + id + '.json', { method: 'DELETE' });
-        updateSyncUI('connected', 'Supprimé');
-      } catch (err) {
-        updateSyncUI('error', 'Erreur : ' + err.message);
-      } finally {
-        isWriting = false;
-      }
+      setStatus("wait", "Envoi...");
+      fetch(FIREBASE_URL + "/inventaire/" + item.id + ".json", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item)
+      })
+        .then(function(res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          setStatus("ok", "Sauvegardé");
+        })
+        .catch(function(err) {
+          setStatus("err", "Échec : " + err.message);
+        })
+        .finally(function() {
+          isWriting = false;
+        });
+    }
+
+    function deleteItem(id) {
+      isWriting = true;
+      fetch(FIREBASE_URL + "/inventaire/" + id + ".json", { method: "DELETE" })
+        .then(function() { setStatus("ok", "Supprimé"); })
+        .catch(function(err) { setStatus("err", "Erreur : " + err.message); })
+        .finally(function() { isWriting = false; });
     }
 
     function stopCamera() {
-      if (barcodeScanInterval) { clearInterval(barcodeScanInterval); barcodeScanInterval = null; }
-      if (activeStream) { activeStream.getTracks().forEach(t => t.stop()); activeStream = null; }
-    }
-
-    function switchView(viewId) {
-      stopCamera();
-      ['viewInventory', 'viewScanBarcode', 'viewConfirm'].forEach(id => document.getElementById(id).classList.add('hidden'));
-      document.getElementById(viewId).classList.remove('hidden');
-      document.getElementById('fabScan').style.display = (viewId === 'viewInventory') ? 'flex' : 'none';
-    }
-
-    async function startBarcodeScan() {
-      switchView('viewScanBarcode');
-      document.getElementById('manualBarcodeInput').value = '';
-      try {
-        activeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        const video = document.getElementById('videoBarcode');
-        video.srcObject = activeStream;
-        if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-          barcodeScanInterval = setInterval(async () => {
-            if (video.readyState === video.HAVE_ENOUGH_DATA) {
-              try {
-                const codes = await detector.detect(video);
-                if (codes.length > 0 && codes[0].rawValue) onBarcodeFound(codes[0].rawValue);
-              } catch (e) {}
-            }
-          }, 300);
-        }
-      } catch (e) {
-        document.getElementById('barcodeHint').textContent = 'Caméra indisponible, saisissez le code EAN.';
+      if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+      if (activeStream) {
+        activeStream.getTracks().forEach(function(t) { t.stop(); });
+        activeStream = null;
       }
     }
 
-    async function onBarcodeFound(code) {
+    function switchView(id) {
+      stopCamera();
+      document.getElementById("viewInventory").classList.add("hidden");
+      document.getElementById("viewScanBarcode").classList.add("hidden");
+      document.getElementById("viewConfirm").classList.add("hidden");
+      document.getElementById(id).classList.remove("hidden");
+      document.getElementById("fabScan").style.display = (id === "viewInventory") ? "flex" : "none";
+    }
+
+    function startScan() {
+      switchView("viewScanBarcode");
+      document.getElementById("manualBarcodeInput").value = "";
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById("barcodeHint").textContent = "Caméra non accessible. Saisissez le code EAN ci-dessous.";
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+        .then(function(stream) {
+          activeStream = stream;
+          var video = document.getElementById("videoBarcode");
+          video.srcObject = stream;
+          if ("BarcodeDetector" in window) {
+            var detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+            scanTimer = setInterval(function() {
+              if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                detector.detect(video).then(function(codes) {
+                  if (codes.length > 0 && codes[0].rawValue) onBarcode(codes[0].rawValue);
+                }).catch(function() {});
+              }
+            }, 350);
+          } else {
+            document.getElementById("barcodeHint").textContent = "Saisissez le code EAN manuellement ci-dessous.";
+          }
+        })
+        .catch(function() {
+          document.getElementById("barcodeHint").textContent = "Accès caméra refusé. Saisissez le code EAN ci-dessous.";
+        });
+    }
+
+    function onBarcode(code) {
       if (!code) return;
-      currentScannedBarcode = code;
-      currentProductImage = '';
-      switchView('viewConfirm');
-      const img = document.getElementById('confirmProductImg');
-      img.classList.add('hidden');
-      document.getElementById('productFetchStatus').textContent = 'Recherche ' + code + '...';
-      document.getElementById('confirmName').value = 'Produit (' + code + ')
+      scannedCode = code;
+      productImg = "";
+      switchView("viewConfirm");
+      var img = document.getElementById("confirmProductImg");
+      img.classList.add("hidden");
+      document.getElementById("productFetchStatus").textContent = "Recherche " + code + "...";
+      document.getElementById("confirmName").value = "Produit (" + code + ")";
+      document.getElementById("confirmBrand").value = "";
+      document.getElementById("confirmQty").value = 1;
+      setDateType("DLC");
+      setRelDate(7, 0, true);
+
+      fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json")
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.status === 1 && data.product) {
+            document.getElementById("confirmName").value = data.product.product_name_fr || data.product.product_name || "Produit (" + code + ")";
+            document.getElementById("confirmBrand").value = data.product.brands || "";
+            document.getElementById("productFetchStatus").textContent = "Produit reconnu (" + code + ")";
+            var url = data.product.image_front_small_url || data.product.image_front_url || "";
+            if (url) { productImg = url; img.src = url; img.classList.remove("hidden"); }
+          } else {
+            document.getElementById("productFetchStatus").textContent = "Code " + code + " inconnu";
+          }
+        })
+        .catch(function() {});
+    }
+
+    function setDateType(t) {
+      dateType = t;
+      document.getElementById("btnTypeDLC").className = (t === "DLC")
+        ? "py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900"
+        : "py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600";
+      document.getElementById("btnTypeDLUO").className = (t === "DLUO")
+        ? "py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900"
+        : "py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600";
+    }
+
+    function setRelDate(days, months, clear) {
+      var d = new Date();
+      if (months) d.setMonth(d.getMonth() + months);
+      if (days) d.setDate(d.getDate() + days);
+      var iso = d.toISOString().split("T")[0];
+      document.getElementById("confirmExpiry").value = iso;
+      syncQuick(iso, clear);
+    }
+
+    function syncQuick(iso, clear) {
+      if (!iso) return;
+      var p = iso.split("-");
+      document.getElementById("formattedPreview").textContent = p[2] + "/" + p[1] + "/" + p[0];
+      document.getElementById("quickDay").value = clear ? "" : p[2];
+      document.getElementById("quickMonth").value = clear ? "" : p[1];
+      document.getElementById("quickYear").value = p[0].slice(2);
+    }
+
+    function saveProduct() {
+      var exp = document.getElementById("confirmExpiry").value;
+      if (!exp) return alert("Veuillez indiquer une date.");
+      var item = {
+        id: Date.now().toString(),
+        barcode: scannedCode,
+        name: document.getElementById("confirmName").value.trim() || "Article",
+        brand: document.getElementById("confirmBrand").value.trim(),
+        image: productImg,
+        dateType: dateType,
+        quantity: parseInt(document.getElementById("confirmQty").value, 10) || 1,
+        expiryDate: exp
+      };
+      inventory.push(item);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+      switchView("viewInventory");
+      renderInventory();
+      writeItem(item);
+    }
+
+    function updateCardQty(id, delta) {
+      for (var i = 0; i < inventory.length; i++) {
+        if (inventory[i].id === id) {
+          var next = (inventory[i].quantity || 1) + delta;
+          if (next <= 0) {
+            inventory.splice(i, 1);
+            localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+            renderInventory();
+            deleteItem(id);
+          } else {
+            inventory[i].quantity = next;
+            localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+            renderInventory();
+            writeItem(inventory[i]);
+          }
+          break;
+        }
+      }
+    }
+
+    function getDays(iso) {
+      var t = new Date();
+      t.setHours(0, 0, 0, 0);
+      return Math.round((new Date(iso + "T00:00:00") - t) / 86400000);
+    }
+
+    function renderInventory() {
+      var container = document.getElementById("productList");
+      var q = document.getElementById("searchInput").value.toLowerCase().trim();
+      var sorted = inventory.slice().sort(function(a, b) {
+        return a.expiryDate.localeCompare(b.expiryDate);
+      });
+
+      var urgents = 0;
+      for (var i = 0; i < sorted.length; i++) {
+        if (getDays(sorted[i].expiryDate) <= 3) urgents++;
+      }
+      var banner = document.getElementById("alertBanner");
+      if (urgents > 0) {
+        banner.classList.remove("hidden");
+        document.getElementById("alertBannerText").textContent = urgents + " article(s) périmé(s) ou ≤ 3 jours !";
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      var filtered = sorted.filter(function(item) {
+        var d = getDays(item.expiryDate);
+        if (currentFilter === "urgent" && d > 3) return false;
+        if (currentFilter === "DLC" && item.dateType !== "DLC") return false;
+        if (currentFilter === "DLUO" && item.dateType !== "DLUO") return false;
+        if (q && item.name.toLowerCase().indexOf(q) === -1 && (item.brand || "").toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="text-center py-12 text-slate-500 text-sm">Aucun article à afficher.</div>';
+        return;
+      }
+
+      var html = "";
+      for (var j = 0; j < filtered.length; j++) {
+        var it = filtered[j];
+        var d = getDays(it.expiryDate);
+        var dt = new Date(it.expiryDate + "T00:00:00").toLocaleDateString("fr-FR");
+        var badge = "bg-emerald-100 text-emerald-800";
+        var label = "Dans " + d + " j";
+        if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + " j)"; }
+        else if (d === 0) { badge = "bg-red-600 text-white"; label = "Aujourd'hui !"; }
+        else if (d <= 3) { badge = "bg-red-100 text-red-800"; }
+        else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
+
+        var imgTag = it.image
+          ? '<img src="' + it.image + '" class="w-12 h-12 rounded-xl object-contain bg-slate-50 border shrink-0" />'
+          : '<div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0">EAN</div>';
+
+        html += '<div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2.5">' +
+          imgTag +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="font-bold text-sm truncate">' + it.name + '</div>' +
+            (it.brand ? '<p class="text-xs text-slate-500 truncate">' + it.brand + '</p>' : '') +
+            '<div class="flex items-center gap-2 mt-1.5">' +
+              '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
+              '<span class="text-xs text-slate-600">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-1 shrink-0">' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">-</button>' +
+            '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">+</button>' +
+          '</div>' +
+        '</div>';
+      }
+      container.innerHTML = html;
+    }
+
+    // Délégation unique de tous les clics de l'application
+    document.addEventListener("click", function(e) {
+      var btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      var act = btn.getAttribute("data-action");
+      if (act === "sync") syncFirebase(true);
+      else if (act === "scan") startScan();
+      else if (act === "home") switchView("viewInventory");
+      else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
+      else if (act === "save") saveProduct();
+      else if (act === "dateType") setDateType(btn.getAttribute("data-val"));
+      else if (act === "relDate") setRelDate(parseInt(btn.getAttribute("data-days"), 10), parseInt(btn.getAttribute("data-months"), 10), false);
+      else if (act === "formQty") {
+        var inp = document.getElementById("confirmQty");
+        inp.value = Math.max(1, (parseInt(inp.value, 10) || 1) + parseInt(btn.getAttribute("data-val"), 10));
+      }
+      else if (act === "cardQty") updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
+      else if (act === "filter") {
+        currentFilter = btn.getAttribute("data-val");
+        var chips = document.querySelectorAll(".filter-chip");
+        for (var i = 0; i < chips.length; i++) {
+          var active = chips[i].getAttribute("data-val") === currentFilter;
+          chips[i].className = active
+            ? "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white"
+            : "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700";
+        }
+        renderInventory();
+      }
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderInventory);
+    document.getElementById("confirmExpiry").addEventListener("change", function() { syncQuick(this.value, false); });
+
+    function onQuickInput(el, nextId) {
+      el.value = el.value.replace(/\D/g, "");
+      if (el.value.length === 2 && nextId) document.getElementById(nextId).focus();
+      var dd = ("0" + document.getElementById("quickDay").value).slice(-2);
+      var mm = ("0" + document.getElementById("quickMonth").value).slice(-2);
+      var yy = document.getElementById("quickYear").value;
+      if (document.getElementById("quickDay").value.length >= 1 && document.getElementById("quickMonth").value.length >= 1 && yy.length === 2) {
+        var iso = "20" + yy + "-" + mm + "-" + dd;
+        document.getElementById("confirmExpiry").value = iso;
+        document.getElementById("formattedPreview").textContent = dd + "/" + mm + "/20" + yy;
+      }
+    }
+
+    document.getElementById("quickDay").addEventListener("input", function() { onQuickInput(this, "quickMonth"); });
+    document.getElementById("quickMonth").addEventListener("input", function() { onQuickInput(this, "quickYear"); });
+    document.getElementById("quickYear").addEventListener("input", function() { onQuickInput(this, null); });
+
+    renderInventory();
+    syncFirebase(true);
+    setInterval(function() { if (!isWriting) syncFirebase(false); }, 5000);
+  </script>
+</body>
+</html>
