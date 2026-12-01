@@ -4,17 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Inventaire Courses & DLC (Google Drive)</title>
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Tesseract.js pour l'OCR hors-ligne -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <!-- Google Identity Services (OAuth 2.0) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     body { -webkit-tap-highlight-color: transparent; }
-    .scanner-laser {
-      animation: scanline 2s infinite linear;
-    }
+    .scanner-laser { animation: scanline 2s infinite linear; }
     @keyframes scanline {
       0% { transform: translateY(0); }
       50% { transform: translateY(110px); }
@@ -36,15 +31,15 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <!-- Bouton Synchronisation Manuelle -->
-        <button id="btnManualSync" onclick="syncFromDrive()" title="Actualiser depuis Drive" class="hidden p-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 active:scale-95 transition">
+        <button id="btnManualSync" onclick="syncFromDrive()" title="Actualiser depuis Drive"
+          class="hidden p-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 active:scale-95 transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </button>
 
-        <!-- Bouton Connexion / Configuration Google Drive -->
-        <button id="btnDriveAuth" onclick="handleDriveButtonClick()" class="flex items-center gap-1.5 bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow hover:bg-emerald-50 active:scale-95 transition">
+        <button id="btnDriveAuth" onclick="handleDriveButtonClick()"
+          class="flex items-center gap-1.5 bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow hover:bg-emerald-50 active:scale-95 transition">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
             <path d="M7.71 3.5L1.15 15l3.43 6 6.55-11.5L7.71 3.5zm1.73 0l6.56 11.5h6.85L16.29 3.5H9.44zm7.41 12.5H3.72l-2.85 5h19.42l2.85-5h-6.29z"/>
           </svg>
@@ -67,7 +62,6 @@
 
     <!-- VUE 1 : LISTE D'INVENTAIRE -->
     <section id="viewInventory">
-      <!-- Recherche & Filtres -->
       <div class="mb-4 space-y-2.5">
         <input type="text" id="searchInput" oninput="renderInventory()" placeholder="Rechercher un produit ou une marque..."
           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
@@ -79,7 +73,6 @@
         </div>
       </div>
 
-      <!-- Liste des articles -->
       <div id="productList" class="space-y-3"></div>
     </section>
 
@@ -101,7 +94,6 @@
 
       <p id="barcodeHint" class="text-xs text-center text-slate-600">Placez le code-barres EAN dans le cadre vert.</p>
 
-      <!-- Saisie manuelle code-barres -->
       <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-2">
         <label class="text-xs font-semibold text-slate-600 block">Ou saisir le code-barres manuellement :</label>
         <div class="flex gap-2">
@@ -113,27 +105,36 @@
       </div>
     </section>
 
-    <!-- VUE 3 : SCAN OCR DATE -->
+    <!-- VUE 3 : SCAN OCR DATE (RECADRAGE + CONTRASTE + TORCHE) -->
     <section id="viewScanDate" class="hidden space-y-4">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-bold">2/2 — Lire la date (DLC / DLUO)</h2>
         <button onclick="switchView('viewInventory')" class="text-sm text-slate-500 underline">Annuler</button>
       </div>
 
-      <div id="detectedProductBanner" class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-sm font-medium text-emerald-900">
-        Recherche du produit...
+      <!-- Bandeau produit avec photo -->
+      <div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl flex items-center gap-3">
+        <img id="scanProductImg" src="" alt="" class="hidden w-12 h-12 rounded-lg object-contain bg-white border border-emerald-100 shrink-0" />
+        <div id="detectedProductBanner" class="text-sm font-medium text-emerald-900 leading-snug">
+          Recherche du produit...
+        </div>
       </div>
 
       <div class="relative bg-black rounded-2xl overflow-hidden aspect-[4/3]">
         <video id="videoDate" autoplay playsinline class="w-full h-full object-cover"></video>
+        <!-- Masque sombre autour de la zone de lecture OCR (65% largeur, 28% hauteur au centre) -->
         <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div class="w-60 h-20 border-2 border-amber-400 rounded-lg flex items-center justify-center">
-            <span class="text-[11px] text-amber-200 bg-black/50 px-2 py-0.5 rounded">Alignez la date ici</span>
+          <div class="w-[65%] h-[28%] border-2 border-amber-400 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] flex items-end justify-center pb-1">
+            <span class="text-[10px] text-amber-200 bg-black/70 px-2 py-0.5 rounded">Cadrez uniquement la date</span>
           </div>
         </div>
       </div>
 
       <div class="flex gap-2">
+        <button onclick="toggleTorch()" id="btnTorch"
+          class="hidden px-3.5 py-3 bg-slate-800 text-amber-300 font-semibold rounded-xl text-sm">
+          Torche
+        </button>
         <button onclick="captureAndRunOcr()" id="btnCaptureOcr"
           class="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 rounded-xl shadow">
           Lire la date (OCR)
@@ -143,12 +144,15 @@
           Saisir
         </button>
       </div>
-      <p id="ocrStatus" class="text-xs text-center text-slate-600"></p>
+      <p id="ocrStatus" class="text-xs text-center text-slate-600 min-h-[1rem]"></p>
     </section>
 
     <!-- VUE 4 : VALIDATION PRODUIT -->
     <section id="viewConfirm" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-      <h2 class="text-base font-bold">Validation de l'article</h2>
+      <div class="flex items-center gap-3">
+        <img id="confirmProductImg" src="" alt="" class="hidden w-16 h-16 rounded-xl object-contain bg-slate-50 border border-slate-200 shrink-0" />
+        <h2 class="text-base font-bold">Validation de l'article</h2>
+      </div>
 
       <div>
         <label class="text-xs font-semibold text-slate-600">Nom du produit</label>
@@ -238,8 +242,9 @@
     let activeStream = null;
     let barcodeScanInterval = null;
     let currentScannedBarcode = '';
+    let currentProductImage = '';
+    let torchOn = false;
 
-    // État Google Drive
     let googleClientId = localStorage.getItem(CLIENT_ID_KEY) || '';
     let tokenClient = null;
     let accessToken = null;
@@ -285,7 +290,6 @@
         if (!tokenClient) initGoogleAuth(googleClientId);
         tokenClient.requestAccessToken({ prompt: '' });
       } else {
-        // Permet de reconfigurer le Client ID si besoin
         document.getElementById('inputGoogleClientId').value = googleClientId;
         document.getElementById('modalDriveConfig').classList.remove('hidden');
       }
@@ -320,7 +324,6 @@
     // LECTURE & ÉCRITURE SUR GOOGLE DRIVE API V3
     // =========================================================
     async function findOrCreateDriveFile() {
-      // 1. Rechercher si inventaire_courses.json existe déjà
       const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
       const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
         headers: { Authorization: `Bearer ${accessToken}` }
@@ -328,7 +331,7 @@
       if (searchRes.status === 401) {
         accessToken = null;
         tokenClient.requestAccessToken({ prompt: '' });
-        throw new Error('Jeton expiré, reconnexion en cours...');
+        throw new Error('Jeton expiré');
       }
       const searchData = await searchRes.json();
       if (searchData.files && searchData.files.length > 0) {
@@ -336,7 +339,6 @@
         return driveFileId;
       }
 
-      // 2. Sinon, créer le fichier JSON initial avec les données locales actuelles
       const metadata = { name: DRIVE_FILENAME, mimeType: 'application/json' };
       const form = new FormData();
       form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
@@ -374,7 +376,6 @@
     }
 
     async function saveToDrive() {
-      // Toujours sauvegarder dans le cache local immédiatement
       localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(inventory));
       if (!accessToken) return;
 
@@ -400,6 +401,7 @@
     // NAVIGATION & GESTION CAMÉRA
     // =========================================================
     function stopCamera() {
+      torchOn = false;
       if (barcodeScanInterval) {
         clearInterval(barcodeScanInterval);
         barcodeScanInterval = null;
@@ -419,15 +421,26 @@
       document.getElementById('fabScan').style.display = (viewId === 'viewInventory') ? 'flex' : 'none';
     }
 
+    async function toggleTorch() {
+      if (!activeStream) return;
+      const track = activeStream.getVideoTracks()[0];
+      if (!track) return;
+      try {
+        torchOn = !torchOn;
+        await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+        document.getElementById('btnTorch').textContent = torchOn ? 'Torche ON' : 'Torche';
+      } catch (_) {}
+    }
+
     // =========================================================
-    // ÉTAPE 1 : SCAN CODE-BARRES + OPEN FOOD FACTS
+    // ÉTAPE 1 : SCAN CODE-BARRES + OPEN FOOD FACTS (AVEC IMAGE)
     // =========================================================
     async function startBarcodeScan() {
       switchView('viewScanBarcode');
       document.getElementById('manualBarcodeInput').value = '';
       try {
         activeStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' }
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
         });
         const video = document.getElementById('videoBarcode');
         video.srcObject = activeStream;
@@ -443,7 +456,7 @@
                 }
               } catch (_) {}
             }
-          }, 400);
+          }, 350);
         } else {
           document.getElementById('barcodeHint').textContent =
             'Scan auto non supporté sur ce navigateur : saisissez le code EAN ci-dessous.';
@@ -457,31 +470,58 @@
     async function onBarcodeFound(code) {
       if (!code) return;
       currentScannedBarcode = code;
+      currentProductImage = '';
       switchView('viewScanDate');
 
       const banner = document.getElementById('detectedProductBanner');
+      const scanImg = document.getElementById('scanProductImg');
+      const confirmImg = document.getElementById('confirmProductImg');
+      scanImg.classList.add('hidden');
+      confirmImg.classList.add('hidden');
+
       banner.textContent = `Code ${code} — Recherche sur Open Food Facts...`;
       document.getElementById('confirmName').value = `Produit (${code})`;
       document.getElementById('confirmBrand').value = '';
+      document.getElementById('ocrStatus').textContent = '';
 
-      // Démarrer caméra pour l'OCR de date pendant la requête API
+      // Démarrer caméra haute résolution pour la lecture OCR de la date
       try {
         activeStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' }
+          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
         });
         document.getElementById('videoDate').srcObject = activeStream;
+
+        // Afficher le bouton torche si supporté par le téléphone
+        const track = activeStream.getVideoTracks()[0];
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (caps.torch) {
+          document.getElementById('btnTorch').classList.remove('hidden');
+          document.getElementById('btnTorch').textContent = 'Torche';
+        } else {
+          document.getElementById('btnTorch').classList.add('hidden');
+        }
       } catch (_) {}
 
-      // Appel Open Food Facts
+      // Appel Open Food Facts (nom, marque et photo)
       try {
         const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
         const data = await res.json();
         if (data.status === 1 && data.product) {
           const name = data.product.product_name_fr || data.product.product_name || `Produit (${code})`;
           const brand = data.product.brands || '';
+          const imgUrl = data.product.image_front_small_url || data.product.image_front_url || data.product.image_url || '';
+
           document.getElementById('confirmName').value = name;
           document.getElementById('confirmBrand').value = brand;
-          banner.textContent = `Article : ${name}${brand ? ' (' + brand + ')' : ''}`;
+          banner.textContent = `${name}${brand ? ' — ' + brand : ''}`;
+
+          if (imgUrl) {
+            currentProductImage = imgUrl;
+            scanImg.src = imgUrl;
+            scanImg.classList.remove('hidden');
+            confirmImg.src = imgUrl;
+            confirmImg.classList.remove('hidden');
+          }
         } else {
           banner.textContent = `Produit inconnu (${code}) — Nom à compléter`;
         }
@@ -491,7 +531,7 @@
     }
 
     // =========================================================
-    // ÉTAPE 2 : LECTURE OCR DE LA DATE (TESSERACT.JS)
+    // ÉTAPE 2 : LECTURE OCR DE LA DATE (RECADRAGE + CONTRASTE)
     // =========================================================
     async function captureAndRunOcr() {
       const video = document.getElementById('videoDate');
@@ -505,20 +545,44 @@
       }
 
       btn.disabled = true;
-      status.textContent = 'Analyse OCR en cours...';
+      status.textContent = 'Analyse OCR ciblée en cours...';
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext('2d').drawImage(video, 0, 0);
+      // 1. Recadrage strict sur le cadre de visée central (65% largeur x 30% hauteur)
+      const cropW = Math.floor(video.videoWidth * 0.65);
+      const cropH = Math.floor(video.videoHeight * 0.30);
+      const startX = Math.floor((video.videoWidth - cropW) / 2);
+      const startY = Math.floor((video.videoHeight - cropH) / 2);
+
+      canvas.width = cropW;
+      canvas.height = cropH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, startX, startY, cropW, cropH, 0, 0, cropW, cropH);
+
+      // 2. Prétraitement niveaux de gris + renforcement du contraste pour le jet d'encre
+      const imgData = ctx.getImageData(0, 0, cropW, cropH);
+      const d = imgData.data;
+      const contrast = 1.6;
+      const intercept = 128 * (1 - contrast);
+      for (let i = 0; i < d.length; i += 4) {
+        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const enhanced = Math.min(255, Math.max(0, gray * contrast + intercept));
+        d[i] = d[i + 1] = d[i + 2] = enhanced;
+      }
+      ctx.putImageData(imgData, 0, 0);
 
       try {
         const { data: { text } } = await Tesseract.recognize(canvas, 'eng');
         const parsedIsoDate = extractExpiryDateFromText(text);
-        status.textContent = parsedIsoDate ? `Date détectée : ${parsedIsoDate}` : 'Aucune date claire lue.';
-        setTimeout(() => {
+        if (parsedIsoDate) {
+          status.textContent = `Date lue : ${new Date(parsedIsoDate + 'T00:00:00').toLocaleDateString('fr-FR')}`;
+          setTimeout(() => {
+            btn.disabled = false;
+            goToConfirmForm(parsedIsoDate);
+          }, 500);
+        } else {
           btn.disabled = false;
-          goToConfirmForm(parsedIsoDate);
-        }, 500);
+          status.textContent = `Date non reconnue (lu: "${text.replace(/\s+/g, ' ').trim().slice(0, 25)}"). Rapprochez-vous ou saisissez manuellement.`;
+        }
       } catch (err) {
         btn.disabled = false;
         goToConfirmForm(null);
@@ -526,16 +590,29 @@
     }
 
     function extractExpiryDateFromText(raw) {
-      const clean = raw.toUpperCase().replace(/O/g, '0').replace(/I/g, '1');
-      // JJ/MM/AAAA ou JJ.MM.AAAA
+      // Correction des confusions fréquentes de l'OCR sur les chiffres jet d'encre
+      const clean = raw.toUpperCase()
+        .replace(/[OQ]/g, '0')
+        .replace(/[IL|]/g, '1')
+        .replace(/S/g, '5')
+        .replace(/B/g, '8');
+
+      // 1. Format JJ/MM/AAAA ou JJ.MM.AAAA ou JJ-MM-AAAA ou JJ MM AAAA
       let m = clean.match(/\b(0?[1-9]|[12][0-9]|3[01])[/.\- ](0?[1-9]|1[0-2])[/.\- ](20\d{2})\b/);
       if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
 
-      // JJ/MM/AA
+      // 2. Format JJ/MM/AA ou JJ.MM.AA ou JJ MM AA
       m = clean.match(/\b(0?[1-9]|[12][0-9]|3[01])[/.\- ](0?[1-9]|1[0-2])[/.\- ](\d{2})\b/);
       if (m) return `20${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
 
-      // MM/AAAA
+      // 3. Format collé sans séparateur : JJMMAAAA ou JJMMAA (ex: 15042026 ou 150426)
+      m = clean.match(/\b(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])(20\d{2}|\d{2})\b/);
+      if (m) {
+        const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+        return `${year}-${m[2]}-${m[1]}`;
+      }
+
+      // 4. Format MM/AAAA (DLUO conserves / sec)
       m = clean.match(/\b(0?[1-9]|1[0-2])[/.\- ](20\d{2})\b/);
       if (m) {
         const lastDay = new Date(parseInt(m[2]), parseInt(m[1]), 0).getDate();
@@ -568,6 +645,7 @@
         barcode: currentScannedBarcode,
         name,
         brand,
+        image: currentProductImage,
         dateType,
         quantity,
         expiryDate
@@ -605,11 +683,8 @@
     function renderInventory() {
       const container = document.getElementById('productList');
       const query = document.getElementById('searchInput').value.toLowerCase().trim();
-
-      // Tri du plus proche de la péremption au plus éloigné
       const sorted = [...inventory].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 
-      // Mise à jour bannière d'alerte globale
       const urgentCount = sorted.filter(p => getDaysRemaining(p.expiryDate) <= 3).length;
       const alertBanner = document.getElementById('alertBanner');
       if (urgentCount > 0) {
@@ -654,21 +729,26 @@
           badgeClass = 'bg-amber-100 text-amber-800';
         }
 
+        const thumbHtml = item.image
+          ? `<img src="${escapeHtml(item.image)}" alt="" class="w-12 h-12 rounded-xl object-contain bg-slate-50 border border-slate-100 shrink-0" />`
+          : `<div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0">EAN</div>`;
+
         return `
-          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+          <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+            ${thumbHtml}
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
                 <span class="font-bold text-sm truncate">${escapeHtml(item.name)}</span>
                 <span class="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-semibold shrink-0">×${item.quantity}</span>
               </div>
               ${item.brand ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(item.brand)}</p>` : ''}
-              <div class="flex items-center gap-2 mt-2">
+              <div class="flex items-center gap-2 mt-1.5">
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${badgeClass}">${statusLabel}</span>
                 <span class="text-xs text-slate-600">${item.dateType} : <strong>${formattedDate}</strong></span>
               </div>
             </div>
             <button onclick="deleteProduct('${item.id}')" title="Consommé / Supprimer"
-              class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition">
+              class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition shrink-0">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
@@ -679,7 +759,7 @@
     }
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
   </script>
 </body>
