@@ -1,5 +1,5 @@
 var FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var CACHE_KEY = "grocery_inventory_v7";
+var CACHE_KEY = "grocery_inventory_v8";
 var inventory = [];
 var currentFilter = "all";
 var activeStream = null;
@@ -104,7 +104,7 @@ function updatePackPreview() {
 
   if (editingItemId) {
     lblOuter.textContent = "Unités en stock";
-    preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité");
+    preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité") + (p > 1 ? " (pack de " + p + ")" : "");
   } else {
     lblOuter.textContent = (p > 1) ? "Nombre de packs" : "Quantité d'articles";
     var total = q * p;
