@@ -1,5 +1,5 @@
 var FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var CACHE_KEY = "grocery_inventory_v8";
+var CACHE_KEY = "grocery_inventory_v9";
 var inventory = [];
 var currentFilter = "all";
 var activeStream = null;
@@ -35,7 +35,16 @@ function syncFirebase(manual) {
       var list = [];
       if (data) {
         for (var k in data) {
-          if (data[k]) list.push(data[k]);
+          if (data[k]) {
+            var item = data[k];
+            // Conversion auto si un ancien pack (ex: 1 pack de 3) avait quantity=1
+            if (item.packSize && item.packSize > 1 && item.quantity === 1 && !item.unitMode) {
+              item.quantity = item.packSize;
+              item.unitMode = true;
+              writeItem(item);
+            }
+            list.push(item);
+          }
         }
       }
       inventory = list;
@@ -251,6 +260,7 @@ function saveProduct() {
     image: productImg,
     dateType: dateType,
     packSize: packVal,
+    unitMode: true,
     quantity: totalUnits,
     expiryDate: exp
   };
@@ -284,6 +294,7 @@ function updateCardQty(id, delta) {
         deleteItem(id);
       } else {
         inventory[i].quantity = next;
+        inventory[i].unitMode = true;
         localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
         renderInventory();
         writeItem(inventory[i]);
@@ -351,7 +362,7 @@ function renderInventory() {
     var isPack = (it.packSize && it.packSize > 1);
     var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
     var packBadge = isPack
-      ? '<span class="text-[11px] text-emerald-700 font-semibold">(' + packsLeft + ' pack' + (packsLeft > 1 ? 's' : '') + ' de ' + it.packSize + ')</span>'
+      ? '<span class="text-[11px] text-emerald-700 font-semibold">(Pack de ' + it.packSize + ')</span>'
       : '';
 
     var controlsHtml = '';
@@ -359,16 +370,16 @@ function renderInventory() {
       controlsHtml =
         '<div class="flex flex-col items-end gap-1 shrink-0">' +
           '<div class="flex items-center gap-1">' +
-            '<span class="text-[10px] text-slate-400 mr-0.5">Unités</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button>' +
-            '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button>' +
+            '<span class="text-[10px] text-slate-500 font-medium mr-0.5">Unités</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs active:bg-slate-200">-</button>' +
+            '<span class="text-xs font-bold w-6 text-center">' + it.quantity + '</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs active:bg-slate-200">+</button>' +
           '</div>' +
           '<div class="flex items-center gap-1">' +
-            '<span class="text-[10px] text-slate-400 mr-0.5">Packs</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button>' +
-            '<span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button>' +
+            '<span class="text-[10px] text-emerald-700 font-medium mr-0.5">Packs</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs active:bg-emerald-100">-</button>' +
+            '<span class="text-xs font-bold w-6 text-center text-emerald-800">' + packsLeft + '</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs active:bg-emerald-100">+</button>' +
           '</div>' +
         '</div>';
     } else {
