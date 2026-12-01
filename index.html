@@ -3,63 +3,49 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Inventaire Courses Partagé</title>
+  <title>Inventaire Courses</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { -webkit-tap-highlight-color: transparent; }
     .scanner-laser { animation: scanline 2s infinite linear; }
-    @keyframes scanline {
-      0% { transform: translateY(0); }
-      50% { transform: translateY(110px); }
-      100% { transform: translateY(0); }
-    }
+    @keyframes scanline { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(110px); } }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col font-sans">
 
-  <!-- EN-TÊTE -->
   <header class="bg-emerald-700 text-white px-4 py-3 shadow-md sticky top-0 z-30">
     <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
       <div>
         <h1 class="text-lg font-bold leading-tight">Inventaire Courses</h1>
         <div class="flex items-center gap-1.5 text-xs text-emerald-100 mt-0.5">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>
-          <span id="syncStatusText">Démarrage...</span>
+          <span id="syncStatusText">Prêt</span>
         </div>
       </div>
-
       <div class="flex items-center gap-2">
-        <button onclick="syncFromFirebase(true)" title="Actualiser maintenant"
-          class="p-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 active:scale-95 transition">
+        <button onclick="syncFromFirebase(true)" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </button>
-
-        <button onclick="openDbModal()"
-          class="flex items-center gap-1.5 bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow hover:bg-emerald-50 active:scale-95 transition">
-          <span id="btnDbLabel">Base Partagée</span>
-        </button>
+        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow">Firebase</span>
       </div>
     </div>
   </header>
 
-  <!-- BANNIÈRE ALERTE PÉREMPTION -->
   <div id="alertBanner" class="hidden bg-red-600 text-white px-4 py-2.5 text-sm shadow">
     <div class="max-w-lg mx-auto flex items-center justify-between">
       <span id="alertBannerText" class="font-medium"></span>
-      <button onclick="setFilter('urgent')" class="underline font-bold ml-2 shrink-0">Voir</button>
+      <button onclick="setFilter('urgent')" class="underline font-bold ml-2">Voir</button>
     </div>
   </div>
 
-  <!-- CONTENU PRINCIPAL -->
   <main class="flex-1 max-w-lg w-full mx-auto p-4 pb-24">
-
-    <!-- VUE 1 : LISTE D'INVENTAIRE -->
+    <!-- VUE 1 : LISTE -->
     <section id="viewInventory">
       <div class="mb-4 space-y-2.5">
-        <input type="text" id="searchInput" oninput="renderInventory()" placeholder="Rechercher un produit ou une marque..."
-          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <input type="text" id="searchInput" oninput="renderInventory()" placeholder="Rechercher un produit..."
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm" />
         <div class="flex gap-2 overflow-x-auto pb-1">
           <button onclick="setFilter('all')" data-filter="all" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white">Tous</button>
           <button onclick="setFilter('urgent')" data-filter="urgent" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Urgents (≤ 3j)</button>
@@ -67,55 +53,211 @@
           <button onclick="setFilter('DLUO')" data-filter="DLUO" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">DLUO</button>
         </div>
       </div>
-
       <div id="productList" class="space-y-3"></div>
     </section>
 
-    <!-- VUE 2 : SCAN CODE-BARRES -->
+    <!-- VUE 2 : SCANNER -->
     <section id="viewScanBarcode" class="hidden space-y-4">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-bold">1/2 — Scanner le code-barres</h2>
         <button onclick="switchView('viewInventory')" class="text-sm text-slate-500 underline">Annuler</button>
       </div>
-
-      <div class="relative bg-black rounded-2xl overflow-hidden aspect-[4/3] shadow-inner">
+      <div class="relative bg-black rounded-2xl overflow-hidden aspect-[4/3]">
         <video id="videoBarcode" autoplay playsinline class="w-full h-full object-cover"></video>
         <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div class="w-64 h-32 border-2 border-emerald-400 rounded-xl relative overflow-hidden">
-            <div class="scanner-laser w-full h-0.5 bg-red-500 shadow-[0_0_8px_red]"></div>
+            <div class="scanner-laser w-full h-0.5 bg-red-500"></div>
           </div>
         </div>
       </div>
-
-      <p id="barcodeHint" class="text-xs text-center text-slate-600">Placez le code-barres EAN dans le cadre vert.</p>
-
+      <p id="barcodeHint" class="text-xs text-center text-slate-600">Placez le code-barres dans le cadre vert.</p>
       <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-2">
-        <label class="text-xs font-semibold text-slate-600 block">Ou saisir le code-barres manuellement :</label>
+        <label class="text-xs font-semibold text-slate-600 block">Ou saisir le code-barres :</label>
         <div class="flex gap-2">
-          <input type="text" id="manualBarcodeInput" inputmode="numeric" placeholder="Ex: 3017620422003"
-            class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
-          <button onclick="onBarcodeFound(document.getElementById('manualBarcodeInput').value.trim())"
-            class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">OK</button>
+          <input type="text" id="manualBarcodeInput" inputmode="numeric" placeholder="Ex: 3017620422003" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          <button onclick="onBarcodeFound(document.getElementById('manualBarcodeInput').value.trim())" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">OK</button>
         </div>
       </div>
     </section>
 
-    <!-- VUE 3 : VALIDATION & SAISIE RAPIDE DE DATE -->
+    <!-- VUE 3 : VALIDATION -->
     <section id="viewConfirm" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
       <div class="flex items-center gap-3">
-        <img id="confirmProductImg" src="" alt="" class="hidden w-16 h-16 rounded-xl object-contain bg-slate-50 border border-slate-200 shrink-0" />
+        <img id="confirmProductImg" src="" alt="" class="hidden w-16 h-16 rounded-xl object-contain bg-slate-50 border shrink-0" />
         <div class="min-w-0 flex-1">
-          <span id="productFetchStatus" class="text-[11px] font-semibold text-emerald-700 block">2/2 — Date & Quantité</span>
-          <h2 class="text-base font-bold truncate">Validation de l'article</h2>
+          <span id="productFetchStatus" class="text-[11px] font-semibold text-emerald-700 block">2/2 — Validation</span>
+          <h2 class="text-base font-bold truncate">Détails de l'article</h2>
         </div>
       </div>
-
       <div>
         <label class="text-xs font-semibold text-slate-600">Nom du produit</label>
         <input type="text" id="confirmName" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" />
       </div>
-
       <div class="grid grid-cols-3 gap-2.5">
         <div class="col-span-2">
           <label class="text-xs font-semibold text-slate-600">Marque</label>
-          <input type="text" id
+          <input type="text" id="confirmBrand" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-600">Quantité</label>
+          <div class="flex items-center mt-1 border border-slate-300 rounded-lg overflow-hidden">
+            <button type="button" onclick="adjustQty(-1)" class="px-2.5 py-2 bg-slate-100 font-bold text-sm">-</button>
+            <input type="number" id="confirmQty" value="1" min="1" class="w-full text-center text-sm font-bold" />
+            <button type="button" onclick="adjustQty(1)" class="px-2.5 py-2 bg-slate-100 font-bold text-sm">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnTypeDLC" onclick="selectDateType('DLC')" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
+        <button type="button" id="btnTypeDLUO" onclick="selectDateType('DLUO')" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
+      </div>
+      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-slate-700">Date (JJ / MM / AA)</label>
+          <span id="formattedPreview" class="text-xs font-bold text-emerald-700"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="tel" id="quickDay" maxlength="2" placeholder="JJ" oninput="handleQuickDateInput(this, 'quickMonth')" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
+          <span class="text-slate-400 font-bold">/</span>
+          <input type="tel" id="quickMonth" maxlength="2" placeholder="MM" oninput="handleQuickDateInput(this, 'quickYear')" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
+          <span class="text-slate-400 font-bold">/ 20</span>
+          <input type="tel" id="quickYear" maxlength="2" placeholder="AA" oninput="handleQuickDateInput(this, null)" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" onclick="setRelativeDate(3, 0)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 j</button>
+          <button type="button" onclick="setRelativeDate(7, 0)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+7 j</button>
+          <button type="button" onclick="setRelativeDate(14, 0)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+14 j</button>
+          <button type="button" onclick="setRelativeDate(0, 1)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 mois</button>
+          <button type="button" onclick="setRelativeDate(0, 3)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 mois</button>
+          <button type="button" onclick="setRelativeDate(0, 6)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+6 mois</button>
+          <button type="button" onclick="setRelativeDate(0, 12)" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 an</button>
+          <input type="date" id="confirmExpiry" onchange="syncQuickFieldsFromIso(this.value)" class="px-1 bg-white border rounded-lg text-[10px]" />
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="switchView('viewInventory')" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
+        <button onclick="saveProduct()" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
+      </div>
+    </section>
+  </main>
+
+  <button id="fabScan" onclick="startBarcodeScan()" class="fixed bottom-5 right-5 bg-emerald-700 text-white font-bold px-5 py-3.5 rounded-full shadow-lg flex items-center gap-2 z-20">
+    <span>+ Scanner</span>
+  </button>
+
+  <script>
+    window.onerror = function(msg) {
+      document.getElementById('syncStatusText').textContent = 'Erreur JS: ' + msg;
+    };
+
+    const FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
+    const LOCAL_CACHE_KEY = 'grocery_inventory_v4';
+
+    let inventory = JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY) || '[]');
+    let currentFilter = 'all';
+    let activeStream = null;
+    let barcodeScanInterval = null;
+    let currentScannedBarcode = '';
+    let currentProductImage = '';
+    let selectedDateType = 'DLC';
+    let isWriting = false;
+
+    function updateSyncUI(state, text) {
+      document.getElementById('syncStatusText').textContent = text;
+      document.getElementById('syncDot').className = 'w-2 h-2 rounded-full inline-block ' + (
+        state === 'connected' ? 'bg-green-400' : state === 'syncing' ? 'bg-sky-300 animate-ping' : 'bg-red-400'
+      );
+    }
+
+    async function syncFromFirebase(showSpinner) {
+      if (showSpinner) updateSyncUI('syncing', 'Lecture Firebase...');
+      try {
+        const res = await fetch(FIREBASE_URL + '/inventaire.json?t=' + Date.now());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const remoteList = data ? Object.values(data).filter(Boolean) : [];
+        inventory = remoteList;
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(inventory));
+        renderInventory();
+        const h = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('btnDbLabel').textContent = 'Connecté';
+        updateSyncUI('connected', 'Synchronisé (' + h + ')');
+      } catch (err) {
+        updateSyncUI('error', 'Erreur : ' + err.message);
+      }
+    }
+
+    async function writeItem(item) {
+      isWriting = true;
+      updateSyncUI('syncing', 'Envoi...');
+      try {
+        const res = await fetch(FIREBASE_URL + '/inventaire/' + item.id + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        updateSyncUI('connected', 'Sauvegardé');
+      } catch (err) {
+        updateSyncUI('error', 'Échec : ' + err.message);
+      } finally {
+        isWriting = false;
+      }
+    }
+
+    async function removeItem(id) {
+      isWriting = true;
+      try {
+        await fetch(FIREBASE_URL + '/inventaire/' + id + '.json', { method: 'DELETE' });
+        updateSyncUI('connected', 'Supprimé');
+      } catch (err) {
+        updateSyncUI('error', 'Erreur : ' + err.message);
+      } finally {
+        isWriting = false;
+      }
+    }
+
+    function stopCamera() {
+      if (barcodeScanInterval) { clearInterval(barcodeScanInterval); barcodeScanInterval = null; }
+      if (activeStream) { activeStream.getTracks().forEach(t => t.stop()); activeStream = null; }
+    }
+
+    function switchView(viewId) {
+      stopCamera();
+      ['viewInventory', 'viewScanBarcode', 'viewConfirm'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById(viewId).classList.remove('hidden');
+      document.getElementById('fabScan').style.display = (viewId === 'viewInventory') ? 'flex' : 'none';
+    }
+
+    async function startBarcodeScan() {
+      switchView('viewScanBarcode');
+      document.getElementById('manualBarcodeInput').value = '';
+      try {
+        activeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const video = document.getElementById('videoBarcode');
+        video.srcObject = activeStream;
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+          barcodeScanInterval = setInterval(async () => {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+              try {
+                const codes = await detector.detect(video);
+                if (codes.length > 0 && codes[0].rawValue) onBarcodeFound(codes[0].rawValue);
+              } catch (e) {}
+            }
+          }, 300);
+        }
+      } catch (e) {
+        document.getElementById('barcodeHint').textContent = 'Caméra indisponible, saisissez le code EAN.';
+      }
+    }
+
+    async function onBarcodeFound(code) {
+      if (!code) return;
+      currentScannedBarcode = code;
+      currentProductImage = '';
+      switchView('viewConfirm');
+      const img = document.getElementById('confirmProductImg');
+      img.classList.add('hidden');
+      document.getElementById('productFetchStatus').textContent = 'Recherche ' + code + '...';
+      document.getElementById('confirmName').value = 'Produit (' + code + ')
