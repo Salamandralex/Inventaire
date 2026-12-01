@@ -28,7 +28,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </button>
-        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow">v8</span>
+        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow">v10</span>
       </div>
     </div>
   </header>
@@ -63,108 +63,4 @@
         <video id="videoBarcode" autoplay playsinline class="w-full h-full object-cover"></video>
         <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div class="w-64 h-32 border-2 border-emerald-400 rounded-xl relative overflow-hidden">
-            <div class="scanner-laser w-full h-0.5 bg-red-500"></div>
-          </div>
-        </div>
-      </div>
-      <p id="barcodeHint" class="text-xs text-center text-slate-600">Placez le code-barres dans le cadre vert.</p>
-      <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-2">
-        <label class="text-xs font-semibold text-slate-600 block">Ou saisir le code-barres :</label>
-        <div class="flex gap-2">
-          <input type="text" id="manualBarcodeInput" inputmode="numeric" placeholder="Ex: 3017620422003" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
-          <button type="button" data-action="manualCode" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">OK</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="viewConfirm" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-      <div class="flex items-center gap-3">
-        <img id="confirmProductImg" src="" alt="" class="hidden w-16 h-16 rounded-xl object-contain bg-slate-50 border shrink-0" />
-        <div class="min-w-0 flex-1">
-          <span id="productFetchStatus" class="text-[11px] font-semibold text-emerald-700 block">2/2 — Validation</span>
-          <h2 id="formHeading" class="text-base font-bold truncate">Détails de l'article</h2>
-        </div>
-      </div>
-      <div>
-        <label class="text-xs font-semibold text-slate-600">Nom du produit</label>
-        <input type="text" id="confirmName" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" />
-      </div>
-      <div>
-        <label class="text-xs font-semibold text-slate-600">Marque</label>
-        <input type="text" id="confirmBrand" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
-      </div>
-      <div class="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-emerald-950">Quantité & Conditionnement</span>
-          <span id="totalUnitsPreview" class="text-xs font-bold text-emerald-700">Total : 1 unité</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label id="lblOuterQty" class="text-[11px] font-semibold text-slate-600 block mb-1">Nombre de packs</label>
-            <div class="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
-              <button type="button" data-action="stepNum" data-target="confirmQty" data-val="-1" class="px-3 py-2 bg-slate-100 font-bold text-sm">-</button>
-              <input type="number" id="confirmQty" value="1" min="1" class="w-full text-center text-sm font-bold" />
-              <button type="button" data-action="stepNum" data-target="confirmQty" data-val="1" class="px-3 py-2 bg-slate-100 font-bold text-sm">+</button>
-            </div>
-          </div>
-          <div>
-            <label class="text-[11px] font-semibold text-slate-600 block mb-1">Unités / pack</label>
-            <div class="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
-              <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="-1" class="px-3 py-2 bg-slate-100 font-bold text-sm">-</button>
-              <input type="number" id="confirmPackSize" value="1" min="1" class="w-full text-center text-sm font-bold" />
-              <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="1" class="px-3 py-2 bg-slate-100 font-bold text-sm">+</button>
-            </div>
-          </div>
-        </div>
-        <div class="flex items-center gap-1.5 overflow-x-auto pt-0.5">
-          <span class="text-[10px] text-slate-500 shrink-0">Pack rapide :</span>
-          <button type="button" data-action="setPack" data-val="1" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x1</button>
-          <button type="button" data-action="setPack" data-val="3" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x3</button>
-          <button type="button" data-action="setPack" data-val="4" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x4</button>
-          <button type="button" data-action="setPack" data-val="6" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x6</button>
-          <button type="button" data-action="setPack" data-val="8" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x8</button>
-          <button type="button" data-action="setPack" data-val="12" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x12</button>
-          <button type="button" data-action="setPack" data-val="16" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x16</button>
-        </div>
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
-        <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
-      </div>
-      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <label class="text-xs font-bold text-slate-700">Date (JJ / MM / AA)</label>
-          <span id="formattedPreview" class="text-xs font-bold text-emerald-700"></span>
-        </div>
-        <div class="flex items-center gap-2">
-          <input type="tel" id="quickDay" maxlength="2" placeholder="JJ" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
-          <span class="text-slate-400 font-bold">/</span>
-          <input type="tel" id="quickMonth" maxlength="2" placeholder="MM" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
-          <span class="text-slate-400 font-bold">/ 20</span>
-          <input type="tel" id="quickYear" maxlength="2" placeholder="AA" class="w-16 text-center py-2 text-lg font-bold bg-white border border-slate-300 rounded-lg" />
-        </div>
-        <div class="grid grid-cols-4 gap-1.5">
-          <button type="button" data-action="relDate" data-days="3" data-months="0" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 j</button>
-          <button type="button" data-action="relDate" data-days="7" data-months="0" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+7 j</button>
-          <button type="button" data-action="relDate" data-days="14" data-months="0" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+14 j</button>
-          <button type="button" data-action="relDate" data-days="0" data-months="1" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 mois</button>
-          <button type="button" data-action="relDate" data-days="0" data-months="3" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+3 mois</button>
-          <button type="button" data-action="relDate" data-days="0" data-months="6" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+6 mois</button>
-          <button type="button" data-action="relDate" data-days="0" data-months="12" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 an</button>
-          <input type="date" id="confirmExpiry" class="px-1 bg-white border rounded-lg text-[10px]" />
-        </div>
-      </div>
-      <div class="flex gap-2">
-        <button type="button" data-action="home" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
-        <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
-      </div>
-    </section>
-  </main>
-
-  <button type="button" id="fabScan" data-action="scan" class="fixed bottom-5 right-5 bg-emerald-700 text-white font-bold px-5 py-3.5 rounded-full shadow-lg flex items-center gap-2 z-20">
-    <span class="pointer-events-none">+ Scanner</span>
-  </button>
-
-  <script src="app.js?v=9"></script>
-</body>
-</html>
+            <div class="scanner-laser w-
