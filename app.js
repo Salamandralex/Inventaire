@@ -104,7 +104,8 @@ function updatePackPreview() {
 
   if (editingItemId) {
     lblOuter.textContent = "Unités en stock";
-    preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité") + (p > 1 ? " (pack de " + p + ")" : "");
+    var packs = (p > 1) ? (" (" + (q / p).toFixed(1).replace(".0", "") + " pack" + (q > p ? "s" : "") + ")") : "";
+    preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité") + packs;
   } else {
     lblOuter.textContent = (p > 1) ? "Nombre de packs" : "Quantité d'articles";
     var total = q * p;
@@ -347,10 +348,36 @@ function renderInventory() {
       ? '<img src="' + it.image + '" class="w-12 h-12 rounded-xl object-contain bg-slate-50 border shrink-0" />'
       : '<div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0">EAN</div>';
 
-    var packBadge = "";
-    if (it.packSize && it.packSize > 1) {
-      var packsLeft = Math.ceil(it.quantity / it.packSize);
-      packBadge = '<span class="text-[11px] text-slate-500 font-medium">(' + packsLeft + ' pack' + (packsLeft > 1 ? 's' : '') + ' de ' + it.packSize + ')</span>';
+    var isPack = (it.packSize && it.packSize > 1);
+    var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
+    var packBadge = isPack
+      ? '<span class="text-[11px] text-emerald-700 font-semibold">(' + packsLeft + ' pack' + (packsLeft > 1 ? 's' : '') + ' de ' + it.packSize + ')</span>'
+      : '';
+
+    var controlsHtml = '';
+    if (isPack) {
+      controlsHtml =
+        '<div class="flex flex-col items-end gap-1 shrink-0">' +
+          '<div class="flex items-center gap-1">' +
+            '<span class="text-[10px] text-slate-400 mr-0.5">Unités</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button>' +
+            '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button>' +
+          '</div>' +
+          '<div class="flex items-center gap-1">' +
+            '<span class="text-[10px] text-slate-400 mr-0.5">Packs</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button>' +
+            '<span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span>' +
+            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      controlsHtml =
+        '<div class="flex items-center gap-1 shrink-0">' +
+          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">-</button>' +
+          '<span class="text-xs font-bold w-6 text-center">' + it.quantity + '</span>' +
+          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">+</button>' +
+        '</div>';
     }
 
     html += '<div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2">' +
@@ -361,19 +388,15 @@ function renderInventory() {
           (it.brand ? '<span class="text-xs text-slate-500 truncate">' + it.brand + '</span>' : '') +
           packBadge +
         '</div>' +
-        '<div class="flex items-center gap-2 mt-1.5">' +
+        '<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">' +
           '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
           '<span class="text-xs text-slate-600">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
         '</div>' +
       '</div>' +
-      '<div class="flex items-center gap-1 shrink-0">' +
-        '<button type="button" data-action="edit" data-id="' + it.id + '" title="Modifier" class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mr-0.5">' +
-          '<svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>' +
-        '</button>' +
-        '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">-</button>' +
-        '<span class="text-xs font-bold w-6 text-center">' + it.quantity + '</span>' +
-        '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">+</button>' +
-      '</div>' +
+      '<button type="button" data-action="edit" data-id="' + it.id + '" title="Modifier" class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">' +
+        '<svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>' +
+      '</button>' +
+      controlsHtml +
     '</div>';
   }
   container.innerHTML = html;
@@ -397,7 +420,14 @@ document.addEventListener("click", function(e) {
     updatePackPreview();
   }
   else if (act === "setPack") {
-    document.getElementById("confirmPackSize").value = btn.getAttribute("data-val");
+    var packVal = parseInt(btn.getAttribute("data-val"), 10) || 1;
+    document.getElementById("confirmPackSize").value = packVal;
+    if (editingItemId) {
+      var curQ = parseInt(document.getElementById("confirmQty").value, 10) || 1;
+      if (curQ === 1 && packVal > 1) {
+        document.getElementById("confirmQty").value = packVal;
+      }
+    }
     updatePackPreview();
   }
   else if (act === "cardQty") updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
