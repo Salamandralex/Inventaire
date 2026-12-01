@@ -93,51 +93,44 @@
         <label class="text-xs font-semibold text-slate-600">Marque</label>
         <input type="text" id="confirmBrand" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
       </div>
-
-      <!-- GESTION PACK & QUANTITE -->
-      <div class="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200 space-y-3">
+      <div class="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-2.5">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-emerald-950">Quantité & Pack</span>
-          <span id="totalUnitsPreview" class="text-xs font-bold text-emerald-700 bg-white px-2 py-0.5 rounded border border-emerald-200">Total : 1 unité</span>
+          <span class="text-xs font-bold text-emerald-950">Quantité & Conditionnement</span>
+          <span id="totalUnitsPreview" class="text-xs font-bold text-emerald-700">Total : 1 unité</span>
         </div>
-
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-2 gap-2.5">
           <div>
-            <label id="lblOuterQty" class="text-[11px] font-semibold text-slate-700 block mb-1">Nombre de packs</label>
-            <div class="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white h-10">
-              <button type="button" data-action="stepNum" data-target="confirmQty" data-val="-1" class="w-10 h-full bg-slate-100 active:bg-slate-200 font-bold text-base">-</button>
-              <input type="number" id="confirmQty" value="1" min="1" class="w-full text-center text-sm font-bold focus:outline-none" />
-              <button type="button" data-action="stepNum" data-target="confirmQty" data-val="1" class="w-10 h-full bg-slate-100 active:bg-slate-200 font-bold text-base">+</button>
+            <label id="lblOuterQty" class="text-[11px] font-semibold text-slate-600 block mb-1">Nombre de packs</label>
+            <div class="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
+              <button type="button" data-action="stepNum" data-target="confirmQty" data-val="-1" class="px-3 py-2 bg-slate-100 font-bold text-sm">-</button>
+              <input type="number" id="confirmQty" value="1" min="1" class="w-full text-center text-sm font-bold" />
+              <button type="button" data-action="stepNum" data-target="confirmQty" data-val="1" class="px-3 py-2 bg-slate-100 font-bold text-sm">+</button>
             </div>
           </div>
-
           <div>
-            <label class="text-[11px] font-semibold text-slate-700 block mb-1">Quantité dans le pack</label>
-            <div class="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white h-10">
-              <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="-1" class="w-10 h-full bg-slate-100 active:bg-slate-200 font-bold text-base">-</button>
-              <input type="number" id="confirmPackSize" value="1" min="1" class="w-full text-center text-sm font-bold focus:outline-none" />
-              <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="1" class="w-10 h-full bg-slate-100 active:bg-slate-200 font-bold text-base">+</button>
+            <label class="text-[11px] font-semibold text-slate-600 block mb-1">Unités / pack</label>
+            <div class="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
+              <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="-1" class="px-3 py-2 bg-slate-100 font-bold text-sm">-</button>
+              <input type="number" id="confirmPackSize" value="1" min="1" class="w-full text-center text-sm font-bold" />
+              <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="1" class="px-3 py-2 bg-slate-100 font-bold text-sm">+</button>
             </div>
           </div>
         </div>
-
         <div class="flex items-center gap-1.5 overflow-x-auto pt-0.5">
-          <span class="text-[10px] text-slate-500 shrink-0">Raccourcis pack :</span>
-          <button type="button" data-action="setPack" data-val="1" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x1</button>
-          <button type="button" data-action="setPack" data-val="4" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x4</button>
-          <button type="button" data-action="setPack" data-val="6" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x6</button>
-          <button type="button" data-action="setPack" data-val="8" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x8</button>
-          <button type="button" data-action="setPack" data-val="12" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x12</button>
-          <button type="button" data-action="setPack" data-val="16" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x16</button>
-          <button type="button" data-action="setPack" data-val="24" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold">x24</button>
+          <span class="text-[10px] text-slate-500 shrink-0">Pack rapide :</span>
+          <button type="button" data-action="setPack" data-val="1" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x1</button>
+          <button type="button" data-action="setPack" data-val="3" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x3</button>
+          <button type="button" data-action="setPack" data-val="4" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x4</button>
+          <button type="button" data-action="setPack" data-val="6" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x6</button>
+          <button type="button" data-action="setPack" data-val="8" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x8</button>
+          <button type="button" data-action="setPack" data-val="12" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x12</button>
+          <button type="button" data-action="setPack" data-val="16" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x16</button>
         </div>
       </div>
-
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
         <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
       </div>
-
       <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
         <div class="flex items-center justify-between">
           <label class="text-xs font-bold text-slate-700">Date (JJ / MM / AA)</label>
@@ -161,7 +154,6 @@
           <input type="date" id="confirmExpiry" class="px-1 bg-white border rounded-lg text-[10px]" />
         </div>
       </div>
-
       <div class="flex gap-2">
         <button type="button" data-action="home" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
         <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
