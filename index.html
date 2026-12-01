@@ -171,6 +171,14 @@
     </button>
   </div>
 
-  <script src="app.js?v=10"></script>
+ <script>
+    window.onerror = function(msg, url, line) {
+      document.getElementById("syncStatusText").textContent = "Err L" + line + ": " + msg;
+    };
+  </script>
+  <script src="app-core.js?v=11"></script>
+  <script src="app-ui.js?v=11"></script>
+</body>
+</html>
 </body>
 </html>
