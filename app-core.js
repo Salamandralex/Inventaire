@@ -1,5 +1,5 @@
 var FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var CACHE_KEY = "grocery_inventory_v11";
+var CACHE_KEY = "grocery_inventory_v12";
 var inventory = [];
 var currentFilter = "all";
 var activeStream = null;
@@ -8,6 +8,7 @@ var scannedCode = "";
 var productImg = "";
 var dateType = "DLC";
 var editingItemId = null;
+var matchedTemplate = null;
 var isWriting = false;
 
 try {
@@ -51,6 +52,9 @@ function syncFirebase(manual) {
       inventory = list;
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
       if (typeof renderInventory === "function") renderInventory();
+      if (typeof refreshExistingMatchView === "function" && !document.getElementById("viewExistingMatch").classList.contains("hidden")) {
+        refreshExistingMatchView();
+      }
       var now = new Date();
       var h = ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2) + ":" + ("0" + now.getSeconds()).slice(-2);
       var lbl = document.getElementById("btnDbLabel");
@@ -94,4 +98,14 @@ function getDays(iso) {
   var t = new Date();
   t.setHours(0, 0, 0, 0);
   return Math.round((new Date(iso + "T00:00:00") - t) / 86400000);
+}
+
+function findMatchesByBarcode(code) {
+  var clean = String(code || "").trim();
+  if (!clean) return [];
+  return inventory.filter(function(it) {
+    return String(it.barcode || "").trim() === clean;
+  }).sort(function(a, b) {
+    return a.expiryDate.localeCompare(b.expiryDate);
+  });
 }
