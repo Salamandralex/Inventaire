@@ -10,6 +10,7 @@ function switchView(id) {
   stopCamera();
   document.getElementById("viewInventory").classList.add("hidden");
   document.getElementById("viewScanBarcode").classList.add("hidden");
+  document.getElementById("viewExistingMatch").classList.add("hidden");
   document.getElementById("viewConfirm").classList.add("hidden");
   document.getElementById(id).classList.remove("hidden");
   document.getElementById("fabGroup").style.display = (id === "viewInventory") ? "flex" : "none";
@@ -34,6 +35,7 @@ function updatePackPreview() {
 
 function startManualAdd() {
   editingItemId = null;
+  matchedTemplate = null;
   scannedCode = "";
   productImg = "";
   switchView("viewConfirm");
@@ -52,6 +54,7 @@ function startManualAdd() {
 
 function startScan() {
   editingItemId = null;
+  matchedTemplate = null;
   switchView("viewScanBarcode");
   document.getElementById("manualBarcodeInput").value = "";
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -84,7 +87,107 @@ function startScan() {
 function onBarcode(code) {
   if (!code) return;
   editingItemId = null;
-  scannedCode = code;
+  scannedCode = String(code).trim();
+
+  var matches = findMatchesByBarcode(scannedCode);
+  if (matches.length > 0) {
+    matchedTemplate = matches[0];
+    productImg = matchedTemplate.image || "";
+    showExistingMatchView(matches);
+    return;
+  }
+
+  matchedTemplate = null;
+  openNewProductFormFromApi(scannedCode);
+}
+
+function showExistingMatchView(matches) {
+  switchView("viewExistingMatch");
+  var ref = matches[0];
+  var img = document.getElementById("matchProductImg");
+  if (ref.image) {
+    img.src = ref.image;
+    img.classList.remove("hidden");
+  } else {
+    img.classList.add("hidden");
+  }
+  document.getElementById("matchProductName").textContent = ref.name;
+  document.getElementById("matchProductBrand").textContent = ref.brand || "Sans marque";
+  document.getElementById("matchProductCode").textContent = "Code EAN : " + scannedCode;
+  refreshExistingMatchView();
+}
+
+function refreshExistingMatchView() {
+  var matches = findMatchesByBarcode(scannedCode);
+  var listEl = document.getElementById("existingLotsList");
+  if (matches.length === 0) {
+    listEl.innerHTML = '<div class="p-3 rounded-xl bg-amber-50 text-amber-800 text-xs font-medium text-center">Plus aucun lot en stock pour cet article.</div>';
+    return;
+  }
+
+  var html = "";
+  for (var i = 0; i < matches.length; i++) {
+    var it = matches[i];
+    var d = getDays(it.expiryDate);
+    var dt = new Date(it.expiryDate + "T00:00:00").toLocaleDateString("fr-FR");
+    var badge = "bg-emerald-100 text-emerald-800";
+    var label = "Dans " + d + " j";
+    if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + " j)"; }
+    else if (d === 0) { badge = "bg-red-600 text-white"; label = "Aujourd'hui !"; }
+    else if (d <= 3) { badge = "bg-red-100 text-red-800"; }
+    else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
+
+    var isPack = (it.packSize && it.packSize > 1);
+    var unitLabel = it.quantity + (it.quantity > 1 ? " unités" : " unité");
+    var packDetail = isPack ? (" • pack de " + it.packSize) : "";
+
+    var addPackBtn = isPack
+      ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack (' + it.packSize + ')</button>'
+      : '';
+
+    html +=
+      '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<div class="flex items-center gap-1.5 flex-wrap">' +
+            '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
+            '<span class="text-xs text-slate-700">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
+          '</div>' +
+          '<span class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">' + unitLabel + packDetail + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-2">' +
+          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="flex-1 py-2 px-2.5 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">- Retirer 1</button>' +
+          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="flex-1 py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+ Ajouter 1</button>' +
+          addPackBtn +
+        '</div>' +
+      '</div>';
+  }
+  listEl.innerHTML = html;
+}
+
+function openNewLotFromMatch() {
+  if (!matchedTemplate) return openNewProductFormFromApi(scannedCode);
+  editingItemId = null;
+  productImg = matchedTemplate.image || "";
+  switchView("viewConfirm");
+
+  var img = document.getElementById("confirmProductImg");
+  if (productImg) { img.src = productImg; img.classList.remove("hidden"); }
+  else { img.classList.add("hidden"); }
+
+  document.getElementById("formHeading").textContent = "Nouveau lot (nouvelle date)";
+  document.getElementById("productFetchStatus").textContent = "Article reconnu (" + scannedCode + ") — Saisissez la date";
+  document.getElementById("confirmName").value = matchedTemplate.name || "";
+  document.getElementById("confirmBrand").value = matchedTemplate.brand || "";
+  document.getElementById("confirmQty").value = 1;
+  document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
+  updatePackPreview();
+
+  setDateType(matchedTemplate.dateType || "DLC");
+  setRelDate(7, 0, true);
+  setTimeout(function() { document.getElementById("quickDay").focus(); }, 100);
+}
+
+function openNewProductFormFromApi(code) {
   productImg = "";
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
@@ -210,6 +313,7 @@ function saveProduct() {
   }
 
   editingItemId = null;
+  matchedTemplate = null;
   localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
   switchView("viewInventory");
   renderInventory();
@@ -343,6 +447,11 @@ document.addEventListener("click", function(e) {
   else if (act === "scan") startScan();
   else if (act === "home") switchView("viewInventory");
   else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
+  else if (act === "newLotFromMatch") openNewLotFromMatch();
+  else if (act === "matchQty") {
+    updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
+    refreshExistingMatchView();
+  }
   else if (act === "save") saveProduct();
   else if (act === "edit") openEditItem(btn.getAttribute("data-id"));
   else if (act === "dateType") setDateType(btn.getAttribute("data-val"));
