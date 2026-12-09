@@ -8,12 +8,13 @@ function stopCamera() {
 
 function switchView(id) {
   stopCamera();
-  document.getElementById("viewInventory").classList.add("hidden");
-  document.getElementById("viewScanBarcode").classList.add("hidden");
-  document.getElementById("viewExistingMatch").classList.add("hidden");
-  document.getElementById("viewConfirm").classList.add("hidden");
-  document.getElementById("viewSettings").classList.add("hidden");
-  document.getElementById(id).classList.remove("hidden");
+  var views = ["viewInventory", "viewScanBarcode", "viewExistingMatch", "viewConfirm", "viewSettings"];
+  for (var i = 0; i < views.length; i++) {
+    var el = document.getElementById(views[i]);
+    if (el) el.classList.add("hidden");
+  }
+  var target = document.getElementById(id);
+  if (target) target.classList.remove("hidden");
   document.getElementById("fabGroup").style.display = (id === "viewInventory") ? "flex" : "none";
 }
 
@@ -42,27 +43,19 @@ function resetSettingsUrl() {
 }
 
 function updatePackPreview() {
-  var q = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
-  var p = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
+  var packs = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
+  var perPack = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
   var lblOuter = document.getElementById("lblOuterQty");
   var lblPack = document.getElementById("lblPackSize");
   var preview = document.getElementById("totalUnitsPreview");
 
-  if (editingItemId) {
-    lblOuter.textContent = "Unités en stock";
-    lblPack.textContent = "Taille du pack";
-    if (p > 1) {
-      var fullPacks = Math.floor(q / p);
-      var loose = q % p;
-      var detail = fullPacks + " pack" + (fullPacks > 1 ? "s" : "") + (loose > 0 ? (" + " + loose + " unité" + (loose > 1 ? "s" : "")) : "");
-      preview.textContent = "Stock : " + q + " unités (" + detail + ")";
-    } else {
-      preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité");
-    }
+  lblOuter.textContent = (perPack > 1) ? "Nombre de packs" : "Quantité d'articles";
+  if (lblPack) lblPack.textContent = "Unités / pack";
+
+  var total = packs * perPack;
+  if (perPack > 1) {
+    preview.textContent = "Total : " + total + " unités (" + packs + " pack" + (packs > 1 ? "s" : "") + " de " + perPack + ")";
   } else {
-    lblOuter.textContent = (p > 1) ? "Nombre de packs" : "Quantité d'articles";
-    lblPack.textContent = "Unités / pack";
-    var total = q * p;
     preview.textContent = "Total : " + total + (total > 1 ? " unités" : " unité");
   }
 }
@@ -268,12 +261,16 @@ function openEditItem(id) {
   if (productImg) { img.src = productImg; img.classList.remove("hidden"); }
   else { img.classList.add("hidden"); }
 
+  var pSize = Math.max(1, parseInt(target.packSize, 10) || 1);
+  var totalUnits = Math.max(1, parseInt(target.quantity, 10) || 1);
+  var packCount = (pSize > 1) ? Math.max(1, Math.ceil(totalUnits / pSize)) : totalUnits;
+
   document.getElementById("formHeading").textContent = "Modifier l'article";
   document.getElementById("productFetchStatus").textContent = scannedCode ? ("Code EAN : " + scannedCode) : "Article sans code-barres";
   document.getElementById("confirmName").value = target.name || "";
   document.getElementById("confirmBrand").value = target.brand || "";
-  document.getElementById("confirmQty").value = target.quantity || 1;
-  document.getElementById("confirmPackSize").value = target.packSize || 1;
+  document.getElementById("confirmQty").value = packCount;
+  document.getElementById("confirmPackSize").value = pSize;
   updatePackPreview();
 
   setDateType(target.dateType || "DLC");
@@ -320,7 +317,7 @@ function saveProduct() {
 
   var qtyVal = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var packVal = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
-  var totalUnits = editingItemId ? qtyVal : (qtyVal * packVal);
+  var totalUnits = qtyVal * packVal;
 
   var item = {
     id: editingItemId ? editingItemId : Date.now().toString(),
