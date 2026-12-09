@@ -12,22 +12,56 @@ function switchView(id) {
   document.getElementById("viewScanBarcode").classList.add("hidden");
   document.getElementById("viewExistingMatch").classList.add("hidden");
   document.getElementById("viewConfirm").classList.add("hidden");
+  document.getElementById("viewSettings").classList.add("hidden");
   document.getElementById(id).classList.remove("hidden");
   document.getElementById("fabGroup").style.display = (id === "viewInventory") ? "flex" : "none";
+}
+
+function openSettingsView() {
+  switchView("viewSettings");
+  document.getElementById("settingDbUrl").value = FIREBASE_URL;
+}
+
+function saveSettingsUrl() {
+  var raw = document.getElementById("settingDbUrl").value.trim().replace(/\/+$/, "");
+  if (!raw || raw.indexOf("https://") !== 0) {
+    return alert("Veuillez saisir une URL valide commençant par https://");
+  }
+  FIREBASE_URL = raw;
+  localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
+  inventory = [];
+  localStorage.removeItem(CACHE_KEY);
+  switchView("viewInventory");
+  renderInventory();
+  syncFirebase(true);
+}
+
+function resetSettingsUrl() {
+  document.getElementById("settingDbUrl").value = DEFAULT_FIREBASE_URL;
+  saveSettingsUrl();
 }
 
 function updatePackPreview() {
   var q = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var p = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
   var lblOuter = document.getElementById("lblOuterQty");
+  var lblPack = document.getElementById("lblPackSize");
   var preview = document.getElementById("totalUnitsPreview");
 
   if (editingItemId) {
     lblOuter.textContent = "Unités en stock";
-    var packs = (p > 1) ? (" (" + (q / p).toFixed(1).replace(".0", "") + " pack" + (q > p ? "s" : "") + ")") : "";
-    preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité") + packs;
+    lblPack.textContent = "Taille du pack";
+    if (p > 1) {
+      var fullPacks = Math.floor(q / p);
+      var loose = q % p;
+      var detail = fullPacks + " pack" + (fullPacks > 1 ? "s" : "") + (loose > 0 ? (" + " + loose + " unité" + (loose > 1 ? "s" : "")) : "");
+      preview.textContent = "Stock : " + q + " unités (" + detail + ")";
+    } else {
+      preview.textContent = "Stock : " + q + (q > 1 ? " unités" : " unité");
+    }
   } else {
     lblOuter.textContent = (p > 1) ? "Nombre de packs" : "Quantité d'articles";
+    lblPack.textContent = "Unités / pack";
     var total = q * p;
     preview.textContent = "Total : " + total + (total > 1 ? " unités" : " unité");
   }
@@ -443,6 +477,9 @@ document.addEventListener("click", function(e) {
   if (!btn) return;
   var act = btn.getAttribute("data-action");
   if (act === "sync") syncFirebase(true);
+  else if (act === "openSettings") openSettingsView();
+  else if (act === "saveSettings") saveSettingsUrl();
+  else if (act === "resetDbUrl") resetSettingsUrl();
   else if (act === "manualAdd") startManualAdd();
   else if (act === "scan") startScan();
   else if (act === "home") switchView("viewInventory");
@@ -464,10 +501,6 @@ document.addEventListener("click", function(e) {
   else if (act === "setPack") {
     var packVal = parseInt(btn.getAttribute("data-val"), 10) || 1;
     document.getElementById("confirmPackSize").value = packVal;
-    if (editingItemId) {
-      var curQ = parseInt(document.getElementById("confirmQty").value, 10) || 1;
-      if (curQ === 1 && packVal > 1) document.getElementById("confirmQty").value = packVal;
-    }
     updatePackPreview();
   }
   else if (act === "cardQty") updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
