@@ -1,5 +1,8 @@
-var FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var CACHE_KEY = "grocery_inventory_v12";
+var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
+var DB_URL_STORAGE_KEY = "grocery_firebase_url_v13";
+var CACHE_KEY = "grocery_inventory_v13";
+
+var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 var inventory = [];
 var currentFilter = "all";
 var activeStream = null;
@@ -62,6 +65,8 @@ function syncFirebase(manual) {
       setStatus("ok", "Synchronisé (" + h + ")");
     })
     .catch(function(err) {
+      var lbl = document.getElementById("btnDbLabel");
+      if (lbl) lbl.textContent = "Hors-ligne";
       setStatus("err", "Erreur : " + err.message);
     });
 }
