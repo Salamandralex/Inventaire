@@ -23,12 +23,18 @@
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <button type="button" data-action="sync" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
+        <button type="button" data-action="sync" title="Actualiser" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
           <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </button>
-        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-3 py-2 rounded-lg shadow">v12</span>
+        <button type="button" data-action="openSettings" title="Paramètres" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
+          <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-2.5 py-2 rounded-lg shadow">v13</span>
       </div>
     </div>
   </header>
@@ -79,13 +85,12 @@
       </div>
     </section>
 
-    <!-- VUE 2B : ARTICLE DÉJÀ PRÉSENT EN STOCK -->
+    <!-- VUE 2B : ARTICLE DÉJÀ EN STOCK -->
     <section id="viewExistingMatch" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold uppercase tracking-wide text-emerald-700">Article déjà en stock</span>
         <button type="button" data-action="home" class="text-sm text-slate-500 underline">Fermer</button>
       </div>
-
       <div class="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
         <img id="matchProductImg" src="" alt="" class="hidden w-14 h-14 rounded-xl object-contain bg-white border shrink-0" />
         <div class="min-w-0 flex-1">
@@ -94,12 +99,10 @@
           <div id="matchProductCode" class="text-[11px] text-slate-400 mt-0.5"></div>
         </div>
       </div>
-
       <div class="space-y-2">
         <p class="text-xs font-bold text-slate-700">Lots actuellement enregistrés :</p>
         <div id="existingLotsList" class="space-y-2.5"></div>
       </div>
-
       <div class="pt-2 border-t border-slate-200 space-y-2">
         <button type="button" data-action="newLotFromMatch" class="w-full py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow active:scale-95 transition">
           + Ajouter un nouveau lot (nouvelle date)
@@ -127,6 +130,7 @@
         <label class="text-xs font-semibold text-slate-600">Marque ou rayon (optionnel)</label>
         <input type="text" id="confirmBrand" placeholder="Ex: Boucherie, Primeur, Bio..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
       </div>
+
       <div class="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-emerald-950">Quantité & Conditionnement</span>
@@ -142,7 +146,7 @@
             </div>
           </div>
           <div>
-            <label class="text-[11px] font-semibold text-slate-600 block mb-1">Unités / pack</label>
+            <label id="lblPackSize" class="text-[11px] font-semibold text-slate-600 block mb-1">Unités / pack</label>
             <div class="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
               <button type="button" data-action="stepNum" data-target="confirmPackSize" data-val="-1" class="px-3 py-2 bg-slate-100 font-bold text-sm">-</button>
               <input type="number" id="confirmPackSize" value="1" min="1" class="w-full text-center text-sm font-bold" />
@@ -161,6 +165,7 @@
           <button type="button" data-action="setPack" data-val="16" class="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-semibold">x16</button>
         </div>
       </div>
+
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
         <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
@@ -193,6 +198,32 @@
         <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
       </div>
     </section>
+
+    <!-- VUE 4 : PARAMÈTRES (SETTINGS) -->
+    <section id="viewSettings" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold">Paramètres</h2>
+        <button type="button" data-action="home" class="text-sm text-slate-500 underline">Retour</button>
+      </div>
+
+      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+        <div>
+          <label class="text-xs font-bold text-slate-700 block">URL de la base de données Firebase</label>
+          <p class="text-[11px] text-slate-500 mt-0.5">Adresse Realtime Database utilisée pour partager l'inventaire.</p>
+          <input type="url" id="settingDbUrl" placeholder="https://votre-projet-default-rtdb.firebaseio.com"
+            class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button type="button" data-action="resetDbUrl" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-600">
+            Réinitialiser défaut
+          </button>
+          <button type="button" data-action="saveSettings" class="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold shadow">
+            Enregistrer & Tester
+          </button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="fabGroup" class="fixed bottom-5 right-5 flex items-center gap-2.5 z-20">
@@ -209,7 +240,7 @@
       document.getElementById("syncStatusText").textContent = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=12"></script>
-  <script src="app-ui.js?v=12"></script>
+  <script src="app-core.js?v=13"></script>
+  <script src="app-ui.js?v=13"></script>
 </body>
 </html>
