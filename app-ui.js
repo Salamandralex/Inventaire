@@ -42,6 +42,36 @@ function resetSettingsUrl() {
   saveSettingsUrl();
 }
 
+function setOpenedUI(isOpened, openedDate) {
+  var cb = document.getElementById("confirmOpened");
+  var row = document.getElementById("openedDateRow");
+  var inp = document.getElementById("confirmOpenedDate");
+  cb.checked = !!isOpened;
+  if (isOpened) {
+    row.classList.remove("hidden");
+    inp.value = openedDate || getTodayIso();
+  } else {
+    row.classList.add("hidden");
+    inp.value = "";
+  }
+}
+
+function toggleItemOpened(id) {
+  for (var i = 0; i < inventory.length; i++) {
+    if (inventory[i].id === id) {
+      if (inventory[i].openedDate) {
+        inventory[i].openedDate = "";
+      } else {
+        inventory[i].openedDate = getTodayIso();
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+      renderInventory();
+      writeItem(inventory[i]);
+      break;
+    }
+  }
+}
+
 function updatePackPreview() {
   var packs = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var perPack = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
@@ -73,6 +103,7 @@ function startManualAdd() {
   document.getElementById("confirmBrand").value = "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = 1;
+  setOpenedUI(false, "");
   updatePackPreview();
   setDateType("DLC");
   setRelDate(4, 0, true);
@@ -156,7 +187,7 @@ function refreshExistingMatchView() {
   for (var i = 0; i < matches.length; i++) {
     var it = matches[i];
     var d = getDays(it.expiryDate);
-    var dt = new Date(it.expiryDate + "T00:00:00").toLocaleDateString("fr-FR");
+    var dt = formatFrDate(it.expiryDate);
     var badge = "bg-emerald-100 text-emerald-800";
     var label = "Dans " + d + " j";
     if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + " j)"; }
@@ -168,12 +199,20 @@ function refreshExistingMatchView() {
     var unitLabel = it.quantity + (it.quantity > 1 ? " unités" : " unité");
     var packDetail = isPack ? (" • pack de " + it.packSize) : "";
 
+    var openedBanner = it.openedDate
+      ? '<div class="text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-lg">Entamé le ' + formatFrDate(it.openedDate) + '</div>'
+      : '';
+
+    var openBtn = it.openedDate
+      ? '<button type="button" data-action="matchOpen" data-id="' + it.id + '" class="py-2 px-2.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold active:scale-95">Annuler entamé</button>'
+      : '<button type="button" data-action="matchOpen" data-id="' + it.id + '" class="py-2 px-2.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95">Entamer</button>';
+
     var addPackBtn = isPack
-      ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack (' + it.packSize + ')</button>'
+      ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack</button>'
       : '';
 
     html +=
-      '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">' +
+      '<div class="p-3 rounded-xl border ' + (it.openedDate ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-slate-50/70') + ' space-y-2.5">' +
         '<div class="flex items-center justify-between gap-2">' +
           '<div class="flex items-center gap-1.5 flex-wrap">' +
             '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
@@ -181,9 +220,11 @@ function refreshExistingMatchView() {
           '</div>' +
           '<span class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">' + unitLabel + packDetail + '</span>' +
         '</div>' +
-        '<div class="flex items-center gap-2">' +
-          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="flex-1 py-2 px-2.5 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">- Retirer 1</button>' +
-          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="flex-1 py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+ Ajouter 1</button>' +
+        openedBanner +
+        '<div class="flex items-center gap-1.5 flex-wrap">' +
+          openBtn +
+          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="flex-1 py-2 px-2 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">-1</button>' +
+          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="flex-1 py-2 px-2 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+1</button>' +
           addPackBtn +
         '</div>' +
       '</div>';
@@ -207,6 +248,7 @@ function openNewLotFromMatch() {
   document.getElementById("confirmBrand").value = matchedTemplate.brand || "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
+  setOpenedUI(false, "");
   updatePackPreview();
 
   setDateType(matchedTemplate.dateType || "DLC");
@@ -225,6 +267,7 @@ function openNewProductFormFromApi(code) {
   document.getElementById("confirmBrand").value = "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = 1;
+  setOpenedUI(false, "");
   updatePackPreview();
   setDateType("DLC");
   setRelDate(7, 0, true);
@@ -271,6 +314,7 @@ function openEditItem(id) {
   document.getElementById("confirmBrand").value = target.brand || "";
   document.getElementById("confirmQty").value = packCount;
   document.getElementById("confirmPackSize").value = pSize;
+  setOpenedUI(!!target.openedDate, target.openedDate || "");
   updatePackPreview();
 
   setDateType(target.dateType || "DLC");
@@ -319,6 +363,9 @@ function saveProduct() {
   var packVal = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
   var totalUnits = qtyVal * packVal;
 
+  var isOpened = document.getElementById("confirmOpened").checked;
+  var openedVal = isOpened ? (document.getElementById("confirmOpenedDate").value || getTodayIso()) : "";
+
   var item = {
     id: editingItemId ? editingItemId : Date.now().toString(),
     barcode: scannedCode,
@@ -329,7 +376,8 @@ function saveProduct() {
     packSize: packVal,
     unitMode: true,
     quantity: totalUnits,
-    expiryDate: exp
+    expiryDate: exp,
+    openedDate: openedVal
   };
 
   if (editingItemId) {
@@ -375,24 +423,42 @@ function updateCardQty(id, delta) {
 function renderInventory() {
   var container = document.getElementById("productList");
   var q = document.getElementById("searchInput").value.toLowerCase().trim();
+
+  // Tri prioritaire : périmés/urgents (<= 3j) ET articles entamés en tête de page, puis par date
   var sorted = inventory.slice().sort(function(a, b) {
+    var aUrgent = getDays(a.expiryDate) <= 3;
+    var bUrgent = getDays(b.expiryDate) <= 3;
+    var aOpen = !!a.openedDate;
+    var bOpen = !!b.openedDate;
+    var aPriority = (aUrgent || aOpen) ? 0 : 1;
+    var bPriority = (bUrgent || bOpen) ? 0 : 1;
+    if (aPriority !== bPriority) return aPriority - bPriority;
+    if (aOpen && bOpen && a.openedDate !== b.openedDate) {
+      return a.openedDate.localeCompare(b.openedDate);
+    }
     return a.expiryDate.localeCompare(b.expiryDate);
   });
 
   var urgents = 0;
+  var openedCount = 0;
   for (var i = 0; i < sorted.length; i++) {
     if (getDays(sorted[i].expiryDate) <= 3) urgents++;
+    if (sorted[i].openedDate) openedCount++;
   }
   var banner = document.getElementById("alertBanner");
-  if (urgents > 0) {
+  if (urgents > 0 || openedCount > 0) {
     banner.classList.remove("hidden");
-    document.getElementById("alertBannerText").textContent = urgents + " article(s) périmé(s) ou ≤ 3 jours !";
+    var parts = [];
+    if (urgents > 0) parts.push(urgents + " urgent(s) ≤ 3j");
+    if (openedCount > 0) parts.push(openedCount + " entamé(s)");
+    document.getElementById("alertBannerText").textContent = "À consommer : " + parts.join(" • ");
   } else {
     banner.classList.add("hidden");
   }
 
   var filtered = sorted.filter(function(item) {
     var d = getDays(item.expiryDate);
+    if (currentFilter === "opened" && !item.openedDate) return false;
     if (currentFilter === "urgent" && d > 3) return false;
     if (currentFilter === "DLC" && item.dateType !== "DLC") return false;
     if (currentFilter === "DLUO" && item.dateType !== "DLUO") return false;
@@ -409,7 +475,7 @@ function renderInventory() {
   for (var j = 0; j < filtered.length; j++) {
     var it = filtered[j];
     var d = getDays(it.expiryDate);
-    var dt = new Date(it.expiryDate + "T00:00:00").toLocaleDateString("fr-FR");
+    var dt = formatFrDate(it.expiryDate);
     var badge = "bg-emerald-100 text-emerald-800";
     var label = "Dans " + d + " j";
     if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + " j)"; }
@@ -425,6 +491,14 @@ function renderInventory() {
     var isPack = (it.packSize && it.packSize > 1);
     var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
     var packBadge = isPack ? '<span class="text-[11px] text-emerald-700 font-semibold">(Pack de ' + it.packSize + ')</span>' : '';
+
+    var openedBadge = it.openedDate
+      ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500 text-white">Entamé le ' + formatFrDate(it.openedDate) + '</span>'
+      : '';
+
+    var cardStyle = it.openedDate
+      ? 'bg-amber-50/50 p-3 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2'
+      : 'bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
 
     var controlsHtml = isPack
       ? '<div class="flex flex-col items-end gap-1 shrink-0">' +
@@ -447,7 +521,7 @@ function renderInventory() {
           '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">+</button>' +
         '</div>';
 
-    html += '<div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2">' +
+    html += '<div class="' + cardStyle + '">' +
       imgTag +
       '<div class="min-w-0 flex-1">' +
         '<div class="font-bold text-sm truncate">' + it.name + '</div>' +
@@ -456,6 +530,7 @@ function renderInventory() {
           packBadge +
         '</div>' +
         '<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">' +
+          openedBadge +
           '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
           '<span class="text-xs text-slate-600">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
         '</div>' +
@@ -482,6 +557,10 @@ document.addEventListener("click", function(e) {
   else if (act === "home") switchView("viewInventory");
   else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
   else if (act === "newLotFromMatch") openNewLotFromMatch();
+  else if (act === "matchOpen") {
+    toggleItemOpened(btn.getAttribute("data-id"));
+    refreshExistingMatchView();
+  }
   else if (act === "matchQty") {
     updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
     refreshExistingMatchView();
@@ -507,13 +586,16 @@ document.addEventListener("click", function(e) {
     for (var i = 0; i < chips.length; i++) {
       var active = chips[i].getAttribute("data-val") === currentFilter;
       chips[i].className = active
-        ? "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white"
-        : "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700";
+        ? "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white shrink-0"
+        : "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shrink-0";
     }
     renderInventory();
   }
 });
 
+document.getElementById("confirmOpened").addEventListener("change", function() {
+  setOpenedUI(this.checked, this.checked ? getTodayIso() : "");
+});
 document.getElementById("searchInput").addEventListener("input", renderInventory);
 document.getElementById("confirmQty").addEventListener("input", updatePackPreview);
 document.getElementById("confirmPackSize").addEventListener("input", updatePackPreview);
