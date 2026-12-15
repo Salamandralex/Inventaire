@@ -1,6 +1,6 @@
 var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var DB_URL_STORAGE_KEY = "grocery_firebase_url_v13";
-var CACHE_KEY = "grocery_inventory_v13";
+var DB_URL_STORAGE_KEY = "grocery_firebase_url_v15";
+var CACHE_KEY = "grocery_inventory_v15";
 
 var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 var inventory = [];
@@ -18,6 +18,20 @@ try {
   inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
 } catch (e) {
   inventory = [];
+}
+
+function getTodayIso() {
+  var d = new Date();
+  var yyyy = d.getFullYear();
+  var mm = ("0" + (d.getMonth() + 1)).slice(-2);
+  var dd = ("0" + d.getDate()).slice(-2);
+  return yyyy + "-" + mm + "-" + dd;
+}
+
+function formatFrDate(iso) {
+  if (!iso) return "";
+  var p = iso.split("-");
+  return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
 }
 
 function setStatus(state, text) {
