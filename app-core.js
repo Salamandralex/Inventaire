@@ -1,6 +1,6 @@
 var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var DB_URL_STORAGE_KEY = "grocery_firebase_url_v15";
-var CACHE_KEY = "grocery_inventory_v15";
+var DB_URL_STORAGE_KEY = "grocery_firebase_url_v16";
+var CACHE_KEY = "grocery_inventory_v16";
 
 var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 var inventory = [];
@@ -25,6 +25,15 @@ function getTodayIso() {
   var yyyy = d.getFullYear();
   var mm = ("0" + (d.getMonth() + 1)).slice(-2);
   var dd = ("0" + d.getDate()).slice(-2);
+  return yyyy + "-" + mm + "-" + dd;
+}
+
+function addDaysToIso(baseIso, days) {
+  var base = baseIso ? new Date(baseIso + "T00:00:00") : new Date();
+  base.setDate(base.getDate() + days);
+  var yyyy = base.getFullYear();
+  var mm = ("0" + (base.getMonth() + 1)).slice(-2);
+  var dd = ("0" + base.getDate()).slice(-2);
   return yyyy + "-" + mm + "-" + dd;
 }
 
@@ -117,6 +126,15 @@ function getDays(iso) {
   var t = new Date();
   t.setHours(0, 0, 0, 0);
   return Math.round((new Date(iso + "T00:00:00") - t) / 86400000);
+}
+
+function getEffectiveDays(it) {
+  var d = getDays(it.expiryDate);
+  if (it.openedDate && it.openedExpiryDate) {
+    var dOpen = getDays(it.openedExpiryDate);
+    if (dOpen < d) return dOpen;
+  }
+  return d;
 }
 
 function findMatchesByBarcode(code) {
