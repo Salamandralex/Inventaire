@@ -48,74 +48,6 @@ function getFormTotalUnits() {
   return packs * perPack;
 }
 
-function updateOpenedKeepPreview() {
-  var exp = document.getElementById("confirmOpenedExpiry").value;
-  var prev = document.getElementById("openedKeepPreview");
-  if (!exp) {
-    prev.textContent = "Aucune limite fixée";
-    return;
-  }
-  var d = getDays(exp);
-  var suffix = d < 0 ? ("périmé " + Math.abs(d) + "j") : (d === 0 ? "aujourd'hui" : ("dans " + d + " j"));
-  prev.textContent = "À finir avant le " + formatFrDate(exp) + " (" + suffix + ")";
-}
-
-function setOpenedUI(isOpened, openedDate, openedQty, openedExpiryDate) {
-  var cb = document.getElementById("confirmOpened");
-  var box = document.getElementById("openedDetailsBox");
-  var dateInp = document.getElementById("confirmOpenedDate");
-  var qtyInp = document.getElementById("confirmOpenedQty");
-  var expInp = document.getElementById("confirmOpenedExpiry");
-
-  cb.checked = !!isOpened;
-  if (isOpened) {
-    box.classList.remove("hidden");
-    dateInp.value = openedDate || getTodayIso();
-    var maxUnits = getFormTotalUnits();
-    var q = Math.min(maxUnits, Math.max(1, parseInt(openedQty, 10) || 1));
-    qtyInp.value = q;
-    expInp.value = openedExpiryDate || "";
-    updateOpenedKeepPreview();
-  } else {
-    box.classList.add("hidden");
-    dateInp.value = "";
-    qtyInp.value = 1;
-    expInp.value = "";
-  }
-}
-
-function adjustMatchOpened(id, deltaQty, keepDays) {
-  for (var i = 0; i < inventory.length; i++) {
-    if (inventory[i].id === id) {
-      var it = inventory[i];
-      var maxQ = Math.max(1, parseInt(it.quantity, 10) || 1);
-      if (deltaQty === 0) {
-        it.openedDate = "";
-        it.openedQty = 0;
-        it.openedExpiryDate = "";
-      } else {
-        if (!it.openedDate) it.openedDate = getTodayIso();
-        var cur = parseInt(it.openedQty, 10) || 0;
-        var next = cur + deltaQty;
-        if (next <= 0) {
-          it.openedDate = "";
-          it.openedQty = 0;
-          it.openedExpiryDate = "";
-        } else {
-          it.openedQty = Math.min(maxQ, next);
-          if (keepDays) {
-            it.openedExpiryDate = addDaysToIso(it.openedDate, keepDays);
-          }
-        }
-      }
-      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-      renderInventory();
-      writeItem(it);
-      break;
-    }
-  }
-}
-
 function updatePackPreview() {
   var packs = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var perPack = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
@@ -132,10 +64,146 @@ function updatePackPreview() {
   } else {
     preview.textContent = "Total : " + total + (total > 1 ? " unités" : " unité");
   }
+  if (formOpenedEntries.length > total) {
+    formOpenedEntries = formOpenedEntries.slice(0, total);
+  }
+  renderFormOpenedList();
+}
 
-  var openQtyInp = document.getElementById("confirmOpenedQty");
-  if (openQtyInp && parseInt(openQtyInp.value, 10) > total) {
-    openQtyInp.value = total;
+function renderKeepButtons(actionName, idAttr, idxAttr, currentKeep) {
+  var presets = [
+    { days: 3, label: "3 j" },
+    { days: 5, label: "5 j" },
+    { days: 7, label: "1 sem" },
+    { days: 14, label: "2 sem" },
+    { days: 30, label: "1 mois" },
+    { days: 0, label: "Illimité" }
+  ];
+  var html = '<div class="flex items-center gap-1 flex-wrap pt-1">' +
+    '<span class="text-[10px] text-amber-900 font-semibold mr-0.5">Garde :</span>';
+  for (var i = 0; i < presets.length; i++) {
+    var p = presets[i];
+    var active = (Number(currentKeep || 0) === p.days);
+    var cls = active
+      ? "px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold"
+      : "px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 text-[10px] font-semibold";
+    html += '<button type="button" data-action="' + actionName + '" ' + idAttr + ' ' + idxAttr + ' data-keep="' + p.days + '" class="' + cls + '">' + p.label + '</button>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderFormOpenedList() {
+  var total = getFormTotalUnits();
+  var count = formOpenedEntries.length;
+  var closedCount = Math.max(0, total - count);
+  var sumEl = document.getElementById("formOpenedSummary");
+  var listEl = document.getElementById("formOpenedList");
+  if (!sumEl || !listEl) return;
+
+  sumEl.textContent = count > 0
+    ? (count + " entamé(s) • " + closedCount + " fermé(s) sur " + total)
+    : ("Aucune unité entamée (" + total + " fermé(s))");
+
+  if (count === 0) {
+    listEl.innerHTML = "";
+    return;
+  }
+
+  var html = "";
+  for (var i = 0; i < count; i++) {
+    var op = formOpenedEntries[i];
+    var keepText = op.keepDays > 0
+      ? ("Jusqu'au " + formatFrDate(addDaysToIso(op.openedDate, op.keepDays)))
+      : "Sans limite après ouverture";
+
+    html +=
+      '<div class="p-2.5 rounded-lg bg-white border border-amber-300 space-y-1.5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<span class="text-xs font-extrabold text-amber-950">Unité entamée #' + (i + 1) + '</span>' +
+          '<div class="flex items-center gap-1.5">' +
+            '<input type="date" data-form-op-date="' + i + '" value="' + op.openedDate + '" class="px-2 py-1 border border-amber-300 rounded text-[11px] font-bold bg-amber-50/40" />' +
+            '<button type="button" data-action="formRemoveOpened" data-idx="' + i + '" class="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px] font-bold">Retirer</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="text-[11px] text-amber-800 font-medium">' + keepText + '</div>' +
+        renderKeepButtons("formSetOpenedKeep", "", 'data-idx="' + i + '"', op.keepDays) +
+      '</div>';
+  }
+  listEl.innerHTML = html;
+}
+
+function addOpenedUnitToItem(itemId) {
+  for (var i = 0; i < inventory.length; i++) {
+    if (inventory[i].id === itemId) {
+      var it = normalizeItem(inventory[i]);
+      if (it.openedEntries.length >= it.quantity) {
+        return alert("Toutes les unités en stock sont déjà entamées.");
+      }
+      it.openedEntries.push({
+        id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
+        openedDate: getTodayIso(),
+        keepDays: 0
+      });
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+      renderInventory();
+      writeItem(it);
+      break;
+    }
+  }
+}
+
+function setOpenedEntryKeep(itemId, entryId, keepDays) {
+  for (var i = 0; i < inventory.length; i++) {
+    if (inventory[i].id === itemId) {
+      var it = normalizeItem(inventory[i]);
+      for (var j = 0; j < it.openedEntries.length; j++) {
+        if (it.openedEntries[j].id === entryId) {
+          it.openedEntries[j].keepDays = keepDays;
+          break;
+        }
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+      renderInventory();
+      writeItem(it);
+      break;
+    }
+  }
+}
+
+function closeOpenedEntry(itemId, entryId) {
+  for (var i = 0; i < inventory.length; i++) {
+    if (inventory[i].id === itemId) {
+      var it = normalizeItem(inventory[i]);
+      it.openedEntries = it.openedEntries.filter(function(op) { return op.id !== entryId; });
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+      renderInventory();
+      writeItem(it);
+      break;
+    }
+  }
+}
+
+function consumeOpenedEntry(itemId, entryId) {
+  for (var i = 0; i < inventory.length; i++) {
+    if (inventory[i].id === itemId) {
+      var it = normalizeItem(inventory[i]);
+      it.openedEntries = it.openedEntries.filter(function(op) { return op.id !== entryId; });
+      var next = (it.quantity || 1) - 1;
+      if (next <= 0) {
+        inventory.splice(i, 1);
+        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+        renderInventory();
+        deleteItem(itemId);
+      } else {
+        it.quantity = next;
+        it.unitMode = true;
+        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+        renderInventory();
+        writeItem(it);
+      }
+      break;
+    }
   }
 }
 
@@ -144,6 +212,7 @@ function startManualAdd() {
   matchedTemplate = null;
   scannedCode = "";
   productImg = "";
+  formOpenedEntries = [];
   switchView("viewConfirm");
   document.getElementById("confirmProductImg").classList.add("hidden");
   document.getElementById("formHeading").textContent = "Nouvel article (sans code-barres)";
@@ -152,7 +221,6 @@ function startManualAdd() {
   document.getElementById("confirmBrand").value = "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = 1;
-  setOpenedUI(false, "", 1, "");
   updatePackPreview();
   setDateType("DLC");
   setRelDate(4, 0, true);
@@ -234,7 +302,7 @@ function refreshExistingMatchView() {
 
   var html = "";
   for (var i = 0; i < matches.length; i++) {
-    var it = matches[i];
+    var it = normalizeItem(matches[i]);
     var d = getDays(it.expiryDate);
     var dt = formatFrDate(it.expiryDate);
     var badge = "bg-emerald-100 text-emerald-800";
@@ -245,65 +313,64 @@ function refreshExistingMatchView() {
     else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
 
     var isPack = (it.packSize && it.packSize > 1);
-    var unitLabel = it.quantity + (it.quantity > 1 ? " unités" : " unité");
-    var packDetail = isPack ? (" • pack de " + it.packSize) : "";
-    var oQty = it.openedDate ? Math.max(1, parseInt(it.openedQty, 10) || 1) : 0;
+    var openedCount = it.openedEntries.length;
+    var closedCount = Math.max(0, it.quantity - openedCount);
+    var stockSummary = it.quantity + (it.quantity > 1 ? " unités" : " unité") +
+      (openedCount > 0 ? (" (" + closedCount + " fermé(s), " + openedCount + " entamé(s))") : "");
 
-    var openedSection = '';
-    if (it.openedDate) {
-      var keepTxt = it.openedExpiryDate ? (' • À finir av. <strong>' + formatFrDate(it.openedExpiryDate) + '</strong>') : '';
-      openedSection =
-        '<div class="p-2.5 rounded-lg bg-amber-100/90 border border-amber-300 space-y-2">' +
-          '<div class="flex items-center justify-between gap-2">' +
-            '<span class="text-[11px] font-bold text-amber-950">Entamé : ' + oQty + '/' + it.quantity + ' (le ' + formatFrDate(it.openedDate) + ')' + keepTxt + '</span>' +
-            '<button type="button" data-action="matchOpenStep" data-id="' + it.id + '" data-val="0" class="text-[11px] underline text-amber-900 font-semibold">Tout fermer</button>' +
-          '</div>' +
-          '<div class="flex items-center justify-between gap-1.5 flex-wrap">' +
-            '<div class="flex items-center gap-1">' +
-              '<span class="text-[10px] font-bold text-amber-900 mr-1">Qté entamée :</span>' +
-              '<button type="button" data-action="matchOpenStep" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-white border border-amber-300 font-bold text-xs text-amber-950">-</button>' +
-              '<span class="text-xs font-extrabold w-5 text-center text-amber-950">' + oQty + '</span>' +
-              '<button type="button" data-action="matchOpenStep" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-white border border-amber-300 font-bold text-xs text-amber-950">+</button>' +
+    var openedListHtml = "";
+    if (openedCount > 0) {
+      openedListHtml += '<div class="pt-2 border-t border-amber-200 space-y-2">' +
+        '<div class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">Unités déjà entamées (' + openedCount + ') :</div>';
+      for (var k = 0; k < openedCount; k++) {
+        var op = it.openedEntries[k];
+        var lim = getEntryEffectiveLimit(it, op);
+        var remD = getDays(lim);
+        var limBadge = remD < 0
+          ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">Dépassé (' + Math.abs(remD) + ' j)</span>'
+          : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">Reste ' + remD + ' j</span>';
+
+        openedListHtml +=
+          '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">' +
+            '<div class="flex items-center justify-between gap-1.5 flex-wrap">' +
+              '<span class="text-xs font-bold text-amber-950">#' + (k + 1) + ' • Entamé le ' + formatFrDate(op.openedDate) + '</span>' +
+              limBadge +
             '</div>' +
-            '<div class="flex items-center gap-1">' +
-              '<span class="text-[10px] font-semibold text-amber-900">Garde :</span>' +
-              '<button type="button" data-action="matchOpenKeep" data-id="' + it.id + '" data-days="3" class="px-2 py-1 rounded bg-white border border-amber-300 text-[10px] font-bold text-amber-950">+3j</button>' +
-              '<button type="button" data-action="matchOpenKeep" data-id="' + it.id + '" data-days="7" class="px-2 py-1 rounded bg-white border border-amber-300 text-[10px] font-bold text-amber-950">+1sem</button>' +
-              '<button type="button" data-action="matchOpenKeep" data-id="' + it.id + '" data-days="14" class="px-2 py-1 rounded bg-white border border-amber-300 text-[10px] font-bold text-amber-950">+2sem</button>' +
+            renderKeepButtons("matchSetKeep", 'data-id="' + it.id + '"', 'data-entry="' + op.id + '"', op.keepDays) +
+            '<div class="flex items-center gap-1.5 pt-1">' +
+              '<button type="button" data-action="matchConsumeOpened" data-id="' + it.id + '" data-entry="' + op.id + '" class="flex-1 py-1.5 px-2 rounded bg-red-600 text-white text-[11px] font-bold active:scale-95">-1 consommé</button>' +
+              '<button type="button" data-action="matchCloseOpened" data-id="' + it.id + '" data-entry="' + op.id + '" class="py-1.5 px-2.5 rounded bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold active:scale-95">Refermer</button>' +
             '</div>' +
-          '</div>' +
-        '</div>';
-    } else {
-      openedSection =
-        '<div class="p-2 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">' +
-          '<span class="text-[11px] font-semibold text-amber-900">Ouvrir un article :</span>' +
-          '<div class="flex items-center gap-1">' +
-            '<button type="button" data-action="matchOpenKeep" data-id="' + it.id + '" data-days="0" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm">Entamer (1)</button>' +
-            '<button type="button" data-action="matchOpenKeep" data-id="' + it.id + '" data-days="3" class="px-2 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-[11px] font-bold">+3j</button>' +
-            '<button type="button" data-action="matchOpenKeep" data-id="' + it.id + '" data-days="7" class="px-2 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-[11px] font-bold">+1sem</button>' +
-          '</div>' +
-        '</div>';
+          '</div>';
+      }
+      openedListHtml += '</div>';
     }
+
+    var canOpenMore = closedCount > 0;
+    var openMoreBtn = canOpenMore
+      ? '<button type="button" data-action="matchAddOpened" data-id="' + it.id + '" class="py-2 px-2.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95">+ Entamer 1 (' + closedCount + ' disp.)</button>'
+      : '<span class="py-2 px-2.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-semibold">Tout est entamé</span>';
 
     var addPackBtn = isPack
       ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack</button>'
       : '';
 
     html +=
-      '<div class="p-3 rounded-xl border ' + (it.openedDate ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200 bg-slate-50/70') + ' space-y-2.5">' +
-        '<div class="flex items-center justify-between gap-2">' +
+      '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">' +
+        '<div class="flex items-center justify-between gap-2 flex-wrap">' +
           '<div class="flex items-center gap-1.5 flex-wrap">' +
             '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
             '<span class="text-xs text-slate-700">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
           '</div>' +
-          '<span class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">' + unitLabel + packDetail + '</span>' +
+          '<span class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">' + stockSummary + '</span>' +
         '</div>' +
-        openedSection +
-        '<div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200/70">' +
-          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="flex-1 py-2 px-2 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">-1 du stock</button>' +
-          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="flex-1 py-2 px-2 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+1 au stock</button>' +
+        '<div class="flex items-center gap-1.5 flex-wrap">' +
+          openMoreBtn +
+          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="py-2 px-2.5 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">-1 stock</button>' +
+          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+1 stock</button>' +
           addPackBtn +
         '</div>' +
+        openedListHtml +
       '</div>';
   }
   listEl.innerHTML = html;
@@ -312,6 +379,7 @@ function refreshExistingMatchView() {
 function openNewLotFromMatch() {
   if (!matchedTemplate) return openNewProductFormFromApi(scannedCode);
   editingItemId = null;
+  formOpenedEntries = [];
   productImg = matchedTemplate.image || "";
   switchView("viewConfirm");
 
@@ -325,7 +393,6 @@ function openNewLotFromMatch() {
   document.getElementById("confirmBrand").value = matchedTemplate.brand || "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
-  setOpenedUI(false, "", 1, "");
   updatePackPreview();
 
   setDateType(matchedTemplate.dateType || "DLC");
@@ -335,6 +402,7 @@ function openNewLotFromMatch() {
 
 function openNewProductFormFromApi(code) {
   productImg = "";
+  formOpenedEntries = [];
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
   img.classList.add("hidden");
@@ -344,7 +412,6 @@ function openNewProductFormFromApi(code) {
   document.getElementById("confirmBrand").value = "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = 1;
-  setOpenedUI(false, "", 1, "");
   updatePackPreview();
   setDateType("DLC");
   setRelDate(7, 0, true);
@@ -368,13 +435,16 @@ function openNewProductFormFromApi(code) {
 function openEditItem(id) {
   var target = null;
   for (var i = 0; i < inventory.length; i++) {
-    if (inventory[i].id === id) { target = inventory[i]; break; }
+    if (inventory[i].id === id) { target = normalizeItem(inventory[i]); break; }
   }
   if (!target) return;
 
   editingItemId = target.id;
   scannedCode = target.barcode || "";
   productImg = target.image || "";
+  formOpenedEntries = target.openedEntries.map(function(op) {
+    return { id: op.id, openedDate: op.openedDate, keepDays: op.keepDays || 0 };
+  });
 
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
@@ -392,7 +462,6 @@ function openEditItem(id) {
   document.getElementById("confirmQty").value = packCount;
   document.getElementById("confirmPackSize").value = pSize;
   updatePackPreview();
-  setOpenedUI(!!target.openedDate, target.openedDate || "", target.openedQty || 1, target.openedExpiryDate || "");
 
   setDateType(target.dateType || "DLC");
   document.getElementById("confirmExpiry").value = target.expiryDate;
@@ -439,11 +508,7 @@ function saveProduct() {
   var qtyVal = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var packVal = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
   var totalUnits = qtyVal * packVal;
-
-  var isOpened = document.getElementById("confirmOpened").checked;
-  var openedVal = isOpened ? (document.getElementById("confirmOpenedDate").value || getTodayIso()) : "";
-  var openedQtyVal = isOpened ? Math.min(totalUnits, Math.max(1, parseInt(document.getElementById("confirmOpenedQty").value, 10) || 1)) : 0;
-  var openedExpVal = isOpened ? (document.getElementById("confirmOpenedExpiry").value || "") : "";
+  var cleanOpened = formOpenedEntries.slice(0, totalUnits);
 
   var item = {
     id: editingItemId ? editingItemId : Date.now().toString(),
@@ -456,9 +521,8 @@ function saveProduct() {
     unitMode: true,
     quantity: totalUnits,
     expiryDate: exp,
-    openedDate: openedVal,
-    openedQty: openedQtyVal,
-    openedExpiryDate: openedExpVal
+    openedEntries: cleanOpened,
+    openedDate: cleanOpened.length > 0 ? cleanOpened[0].openedDate : ""
   };
 
   if (editingItemId) {
@@ -474,6 +538,7 @@ function saveProduct() {
 
   editingItemId = null;
   matchedTemplate = null;
+  formOpenedEntries = [];
   localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
   switchView("viewInventory");
   renderInventory();
@@ -483,21 +548,22 @@ function saveProduct() {
 function updateCardQty(id, delta) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === id) {
-      var next = (inventory[i].quantity || 1) + delta;
+      var it = normalizeItem(inventory[i]);
+      var next = (it.quantity || 1) + delta;
       if (next <= 0) {
         inventory.splice(i, 1);
         localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
         renderInventory();
         deleteItem(id);
       } else {
-        inventory[i].quantity = next;
-        inventory[i].unitMode = true;
-        if (inventory[i].openedDate && inventory[i].openedQty > next) {
-          inventory[i].openedQty = next;
+        it.quantity = next;
+        it.unitMode = true;
+        if (it.openedEntries.length > next) {
+          it.openedEntries = it.openedEntries.slice(0, next);
         }
         localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
         renderInventory();
-        writeItem(inventory[i]);
+        writeItem(it);
       }
       break;
     }
@@ -508,38 +574,38 @@ function renderInventory() {
   var container = document.getElementById("productList");
   var q = document.getElementById("searchInput").value.toLowerCase().trim();
 
-  var sorted = inventory.slice().sort(function(a, b) {
-    var aUrgent = getEffectiveDays(a) <= 3;
-    var bUrgent = getEffectiveDays(b) <= 3;
-    var aOpen = !!a.openedDate;
-    var bOpen = !!b.openedDate;
+  var sorted = inventory.slice().map(normalizeItem).sort(function(a, b) {
+    var aUrgent = getItemEffectiveDays(a) <= 3;
+    var bUrgent = getItemEffectiveDays(b) <= 3;
+    var aOpen = a.openedEntries.length > 0;
+    var bOpen = b.openedEntries.length > 0;
     var aPriority = (aUrgent || aOpen) ? 0 : 1;
     var bPriority = (bUrgent || bOpen) ? 0 : 1;
     if (aPriority !== bPriority) return aPriority - bPriority;
-    return getEffectiveDays(a) - getEffectiveDays(b);
+    return getItemEffectiveDays(a) - getItemEffectiveDays(b);
   });
 
   var urgents = 0;
-  var openedCount = 0;
+  var openedUnitsTotal = 0;
   for (var i = 0; i < sorted.length; i++) {
-    if (getEffectiveDays(sorted[i]) <= 3) urgents++;
-    if (sorted[i].openedDate) openedCount++;
+    if (getItemEffectiveDays(sorted[i]) <= 3) urgents++;
+    openedUnitsTotal += sorted[i].openedEntries.length;
   }
   var banner = document.getElementById("alertBanner");
-  if (urgents > 0 || openedCount > 0) {
+  if (urgents > 0 || openedUnitsTotal > 0) {
     banner.classList.remove("hidden");
     var parts = [];
     if (urgents > 0) parts.push(urgents + " urgent(s) ≤ 3j");
-    if (openedCount > 0) parts.push(openedCount + " entamé(s)");
+    if (openedUnitsTotal > 0) parts.push(openedUnitsTotal + " unité(s) entamée(s)");
     document.getElementById("alertBannerText").textContent = "À consommer : " + parts.join(" • ");
   } else {
     banner.classList.add("hidden");
   }
 
   var filtered = sorted.filter(function(item) {
-    var d = getEffectiveDays(item);
-    if (currentFilter === "opened" && !item.openedDate) return false;
-    if (currentFilter === "urgent" && d > 3) return false;
+    var effD = getItemEffectiveDays(item);
+    if (currentFilter === "opened" && item.openedEntries.length === 0) return false;
+    if (currentFilter === "urgent" && effD > 3) return false;
     if (currentFilter === "DLC" && item.dateType !== "DLC") return false;
     if (currentFilter === "DLUO" && item.dateType !== "DLUO") return false;
     if (q && item.name.toLowerCase().indexOf(q) === -1 && (item.brand || "").toLowerCase().indexOf(q) === -1) return false;
@@ -554,7 +620,7 @@ function renderInventory() {
   var html = "";
   for (var j = 0; j < filtered.length; j++) {
     var it = filtered[j];
-    var d = getEffectiveDays(it);
+    var d = getDays(it.expiryDate);
     var dt = formatFrDate(it.expiryDate);
     var badge = "bg-emerald-100 text-emerald-800";
     var label = "Dans " + d + " j";
@@ -572,15 +638,21 @@ function renderInventory() {
     var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
     var packBadge = isPack ? '<span class="text-[11px] text-emerald-700 font-semibold">(Pack de ' + it.packSize + ')</span>' : '';
 
-    var openedBadge = '';
-    if (it.openedDate) {
-      var oQty = Math.max(1, parseInt(it.openedQty, 10) || 1);
-      var qtyPrefix = (oQty > 1 || it.quantity > 1) ? (oQty + ' entamé' + (oQty > 1 ? 's' : '') + ' le ') : 'Entamé le ';
-      var keepSuffix = it.openedExpiryDate ? (' (av. ' + formatFrDate(it.openedExpiryDate).slice(0, 5) + ')') : '';
-      openedBadge = '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500 text-white">' + qtyPrefix + formatFrDate(it.openedDate) + keepSuffix + '</span>';
+    var openedBadges = "";
+    for (var k = 0; k < it.openedEntries.length; k++) {
+      var op = it.openedEntries[k];
+      var prefix = it.openedEntries.length > 1 ? ("#" + (k + 1) + " ") : "";
+      var keepInfo = "";
+      if (op.keepDays && op.keepDays > 0) {
+        var limD = getDays(getEntryEffectiveLimit(it, op));
+        keepInfo = limD < 0 ? (" • dépassé (" + Math.abs(limD) + "j)") : (" • garde " + limD + "j");
+      }
+      openedBadges += '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500 text-white">' +
+        prefix + 'Entamé le ' + formatFrDate(op.openedDate) + keepInfo + '</span>';
     }
 
-    var cardStyle = it.openedDate
+    var hasOpened = it.openedEntries.length > 0;
+    var cardStyle = hasOpened
       ? 'bg-amber-50/50 p-3 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2'
       : 'bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
 
@@ -606,7 +678,7 @@ function renderInventory() {
         '</div>';
 
     html += '<div class="' + cardStyle + '">' +
-      '<div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer active:opacity-75">' +
+      '<div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer active:opacity-70">' +
         imgTag +
         '<div class="min-w-0 flex-1">' +
           '<div class="font-bold text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
@@ -615,7 +687,7 @@ function renderInventory() {
             packBadge +
           '</div>' +
           '<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">' +
-            openedBadge +
+            openedBadges +
             '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
             '<span class="text-xs text-slate-600">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
           '</div>' +
@@ -640,28 +712,49 @@ document.addEventListener("click", function(e) {
   else if (act === "home") switchView("viewInventory");
   else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
   else if (act === "newLotFromMatch") openNewLotFromMatch();
-  else if (act === "matchOpenStep") {
-    adjustMatchOpened(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10), 0);
+  else if (act === "matchAddOpened") {
+    addOpenedUnitToItem(btn.getAttribute("data-id"));
     refreshExistingMatchView();
   }
-  else if (act === "matchOpenKeep") {
-    var days = parseInt(btn.getAttribute("data-days"), 10);
-    var id = btn.getAttribute("data-id");
-    var existing = inventory.filter(function(x) { return x.id === id; })[0];
-    var delta = (existing && existing.openedDate) ? 0 : 1;
-    if (existing && existing.openedDate) {
-      existing.openedExpiryDate = days > 0 ? addDaysToIso(existing.openedDate, days) : "";
-      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-      renderInventory();
-      writeItem(existing);
-    } else {
-      adjustMatchOpened(id, delta || 1, days);
-    }
+  else if (act === "matchSetKeep") {
+    setOpenedEntryKeep(btn.getAttribute("data-id"), btn.getAttribute("data-entry"), parseInt(btn.getAttribute("data-keep"), 10));
+    refreshExistingMatchView();
+  }
+  else if (act === "matchCloseOpened") {
+    closeOpenedEntry(btn.getAttribute("data-id"), btn.getAttribute("data-entry"));
+    refreshExistingMatchView();
+  }
+  else if (act === "matchConsumeOpened") {
+    consumeOpenedEntry(btn.getAttribute("data-id"), btn.getAttribute("data-entry"));
     refreshExistingMatchView();
   }
   else if (act === "matchQty") {
     updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
     refreshExistingMatchView();
+  }
+  else if (act === "formAddOpened") {
+    var total = getFormTotalUnits();
+    if (formOpenedEntries.length >= total) {
+      return alert("Toutes les unités en stock (" + total + ") sont déjà entamées. Augmentez d'abord le stock.");
+    }
+    formOpenedEntries.push({
+      id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
+      openedDate: getTodayIso(),
+      keepDays: 0
+    });
+    renderFormOpenedList();
+  }
+  else if (act === "formRemoveOpened") {
+    var idx = parseInt(btn.getAttribute("data-idx"), 10);
+    formOpenedEntries.splice(idx, 1);
+    renderFormOpenedList();
+  }
+  else if (act === "formSetOpenedKeep") {
+    var idxK = parseInt(btn.getAttribute("data-idx"), 10);
+    if (formOpenedEntries[idxK]) {
+      formOpenedEntries[idxK].keepDays = parseInt(btn.getAttribute("data-keep"), 10) || 0;
+      renderFormOpenedList();
+    }
   }
   else if (act === "save") saveProduct();
   else if (act === "edit") openEditItem(btn.getAttribute("data-id"));
@@ -677,23 +770,6 @@ document.addEventListener("click", function(e) {
     document.getElementById("confirmPackSize").value = packVal;
     updatePackPreview();
   }
-  else if (act === "stepOpenedQty") {
-    var oInp = document.getElementById("confirmOpenedQty");
-    var maxU = getFormTotalUnits();
-    var nextO = (parseInt(oInp.value, 10) || 1) + parseInt(btn.getAttribute("data-val"), 10);
-    oInp.value = Math.min(maxU, Math.max(1, nextO));
-  }
-  else if (act === "openedKeep") {
-    var kDays = parseInt(btn.getAttribute("data-days"), 10);
-    var baseOpen = document.getElementById("confirmOpenedDate").value || getTodayIso();
-    document.getElementById("confirmOpenedDate").value = baseOpen;
-    document.getElementById("confirmOpenedExpiry").value = addDaysToIso(baseOpen, kDays);
-    updateOpenedKeepPreview();
-  }
-  else if (act === "clearOpenedExpiry") {
-    document.getElementById("confirmOpenedExpiry").value = "";
-    updateOpenedKeepPreview();
-  }
   else if (act === "cardQty") updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
   else if (act === "filter") {
     currentFilter = btn.getAttribute("data-val");
@@ -708,11 +784,16 @@ document.addEventListener("click", function(e) {
   }
 });
 
-document.getElementById("confirmOpened").addEventListener("change", function() {
-  setOpenedUI(this.checked, this.checked ? getTodayIso() : "", 1, "");
+document.addEventListener("change", function(e) {
+  if (e.target && e.target.hasAttribute("data-form-op-date")) {
+    var idx = parseInt(e.target.getAttribute("data-form-op-date"), 10);
+    if (formOpenedEntries[idx] && e.target.value) {
+      formOpenedEntries[idx].openedDate = e.target.value;
+      renderFormOpenedList();
+    }
+  }
 });
-document.getElementById("confirmOpenedDate").addEventListener("change", updateOpenedKeepPreview);
-document.getElementById("confirmOpenedExpiry").addEventListener("change", updateOpenedKeepPreview);
+
 document.getElementById("searchInput").addEventListener("input", renderInventory);
 document.getElementById("confirmQty").addEventListener("input", updatePackPreview);
 document.getElementById("confirmPackSize").addEventListener("input", updatePackPreview);
