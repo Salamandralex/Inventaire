@@ -100,7 +100,7 @@
           <div id="matchProductCode" class="text-[11px] text-slate-400 mt-0.5"></div>
         </div>
       </div>
-      <div class="space-y-2">
+      <div class="space-y-3">
         <p class="text-xs font-bold text-slate-700">Lots actuellement enregistrés :</p>
         <div id="existingLotsList" class="space-y-3"></div>
       </div>
@@ -123,21 +123,17 @@
           <h2 id="formHeading" class="text-base font-bold truncate">Détails de l'article</h2>
         </div>
       </div>
-
-      <!-- IDENTITÉ -->
-      <div class="space-y-3">
-        <div>
-          <label class="text-xs font-semibold text-slate-600">Nom du produit</label>
-          <input type="text" id="confirmName" placeholder="Ex: Tomates, Filets de poulet..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" />
-        </div>
-        <div>
-          <label class="text-xs font-semibold text-slate-600">Marque ou rayon (optionnel)</label>
-          <input type="text" id="confirmBrand" placeholder="Ex: Boucherie, Primeur, Bio..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
-        </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-600">Nom du produit</label>
+        <input type="text" id="confirmName" placeholder="Ex: Tomates, Filets de poulet..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium" />
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-600">Marque ou rayon (optionnel)</label>
+        <input type="text" id="confirmBrand" placeholder="Ex: Boucherie, Primeur, Bio..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
       </div>
 
-      <!-- SECTION STOCK & PACKS -->
-      <div class="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200 space-y-2.5">
+      <!-- QUANTITÉ GLOBALE EN STOCK -->
+      <div class="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-emerald-950">Stock total & Conditionnement</span>
           <span id="totalUnitsPreview" class="text-xs font-bold text-emerald-700">Total : 1 unité</span>
@@ -172,14 +168,28 @@
         </div>
       </div>
 
-      <!-- SECTION DLC / DLUO INITIALE -->
-      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
-          <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
+      <!-- SECTION SÉPARÉE : SUIVI DES ARTICLES ENTAMÉS -->
+      <div class="bg-amber-50/90 p-3 rounded-xl border-2 border-amber-300 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-xs font-extrabold text-amber-950 block">Suivi des articles entamés</span>
+            <span id="formOpenedSummary" class="text-[11px] text-amber-800">Aucune unité entamée</span>
+          </div>
+          <button type="button" data-action="formAddOpened" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95 shrink-0">
+            + Entamer 1
+          </button>
         </div>
-        <div class="flex items-center justify-between pt-1">
-          <label class="text-xs font-bold text-slate-700">Date avant ouverture (JJ/MM/AA)</label>
+        <div id="formOpenedList" class="space-y-2"></div>
+      </div>
+
+      <!-- DATE DE PÉREMPTION (DLC / DLUO) -->
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
+        <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
+      </div>
+      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-slate-700">Date produit (JJ / MM / AA)</label>
           <span id="formattedPreview" class="text-xs font-bold text-emerald-700"></span>
         </div>
         <div class="flex items-center gap-2">
@@ -200,57 +210,6 @@
           <input type="date" id="confirmExpiry" class="px-1 bg-white border rounded-lg text-[10px]" />
         </div>
       </div>
-
-      <!-- SECTION SÉPARÉE : ARTICLE ENTAMÉ -->
-      <div class="bg-amber-50 p-3.5 rounded-xl border-2 border-amber-300 space-y-3">
-        <label class="flex items-center justify-between cursor-pointer">
-          <div>
-            <span class="text-xs font-extrabold uppercase tracking-wide text-amber-950 block">Suivi article entamé</span>
-            <span class="text-[11px] text-amber-800">Remonte en tête de liste avec temps de garde</span>
-          </div>
-          <input type="checkbox" id="confirmOpened" class="w-5 h-5 accent-amber-600 rounded" />
-        </label>
-
-        <div id="openedDetailsBox" class="hidden pt-2.5 border-t border-amber-200 space-y-3">
-          <div class="grid grid-cols-2 gap-2.5">
-            <div>
-              <label class="text-[11px] font-bold text-amber-950 block mb-1">Qté entamée</label>
-              <div class="flex items-center border border-amber-300 rounded-lg overflow-hidden bg-white">
-                <button type="button" data-action="stepOpenedQty" data-val="-1" class="px-3 py-2 bg-amber-100/70 font-bold text-sm text-amber-950">-</button>
-                <input type="number" id="confirmOpenedQty" value="1" min="1" class="w-full text-center text-sm font-bold text-amber-950" />
-                <button type="button" data-action="stepOpenedQty" data-val="1" class="px-3 py-2 bg-amber-100/70 font-bold text-sm text-amber-950">+</button>
-              </div>
-            </div>
-            <div>
-              <label class="text-[11px] font-bold text-amber-950 block mb-1">Entamé le</label>
-              <input type="date" id="confirmOpenedDate" class="w-full px-2 py-2 bg-white border border-amber-300 rounded-lg text-xs font-bold text-slate-800" />
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-amber-950">Temps de garde après ouverture :</span>
-              <span id="openedKeepPreview" class="text-[11px] font-extrabold text-amber-800"></span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button type="button" data-action="openedKeep" data-days="2" class="py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-950">+2 j</button>
-              <button type="button" data-action="openedKeep" data-days="3" class="py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-950">+3 j</button>
-              <button type="button" data-action="openedKeep" data-days="5" class="py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-950">+5 j</button>
-              <button type="button" data-action="openedKeep" data-days="7" class="py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-950">+1 sem.</button>
-              <button type="button" data-action="openedKeep" data-days="14" class="py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-950">+2 sem.</button>
-              <button type="button" data-action="openedKeep" data-days="30" class="py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-950">+1 mois</button>
-            </div>
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <span class="text-[11px] text-amber-900">Ou date limite précise :</span>
-              <div class="flex items-center gap-1.5">
-                <input type="date" id="confirmOpenedExpiry" class="px-2 py-1 bg-white border border-amber-300 rounded-lg text-xs font-semibold" />
-                <button type="button" data-action="clearOpenedExpiry" title="Effacer" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold">✕</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <div class="flex gap-2">
         <button type="button" data-action="home" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
         <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
