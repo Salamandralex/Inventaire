@@ -12,6 +12,7 @@ var productImg = "";
 var dateType = "DLC";
 var editingItemId = null;
 var matchedTemplate = null;
+var formOpenedEntries = [];
 var isWriting = false;
 
 try {
@@ -22,25 +23,64 @@ try {
 
 function getTodayIso() {
   var d = new Date();
-  var yyyy = d.getFullYear();
-  var mm = ("0" + (d.getMonth() + 1)).slice(-2);
-  var dd = ("0" + d.getDate()).slice(-2);
-  return yyyy + "-" + mm + "-" + dd;
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
 }
 
-function addDaysToIso(baseIso, days) {
-  var base = baseIso ? new Date(baseIso + "T00:00:00") : new Date();
-  base.setDate(base.getDate() + days);
-  var yyyy = base.getFullYear();
-  var mm = ("0" + (base.getMonth() + 1)).slice(-2);
-  var dd = ("0" + base.getDate()).slice(-2);
-  return yyyy + "-" + mm + "-" + dd;
+function addDaysToIso(iso, days) {
+  var d = new Date((iso || getTodayIso()) + "T00:00:00");
+  d.setDate(d.getDate() + days);
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
 }
 
 function formatFrDate(iso) {
   if (!iso) return "";
   var p = iso.split("-");
   return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
+}
+
+function getDays(iso) {
+  var t = new Date();
+  t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(iso + "T00:00:00") - t) / 86400000);
+}
+
+function normalizeItem(item) {
+  if (!item) return item;
+  if (item.packSize && item.packSize > 1 && item.quantity === 1 && !item.unitMode) {
+    item.quantity = item.packSize;
+    item.unitMode = true;
+  }
+  if (!Array.isArray(item.openedEntries)) {
+    item.openedEntries = item.openedDate
+      ? [{ id: item.id + "_op1", openedDate: item.openedDate, keepDays: 0 }]
+      : [];
+  }
+  if (item.openedEntries.length > (item.quantity || 1)) {
+    item.openedEntries = item.openedEntries.slice(0, Math.max(0, item.quantity || 1));
+  }
+  return item;
+}
+
+function getEntryEffectiveLimit(item, entry) {
+  var base = item.expiryDate;
+  if (entry && entry.keepDays && entry.keepDays > 0) {
+    var keepLimit = addDaysToIso(entry.openedDate, entry.keepDays);
+    if (!base || keepLimit < base) return keepLimit;
+  }
+  return base;
+}
+
+function getItemEffectiveDays(item) {
+  var minD = getDays(item.expiryDate);
+  var list = item.openedEntries || [];
+  for (var i = 0; i < list.length; i++) {
+    var lim = getEntryEffectiveLimit(item, list[i]);
+    if (lim) {
+      var d = getDays(lim);
+      if (d < minD) minD = d;
+    }
+  }
+  return minD;
 }
 
 function setStatus(state, text) {
@@ -65,13 +105,7 @@ function syncFirebase(manual) {
       if (data) {
         for (var k in data) {
           if (data[k]) {
-            var item = data[k];
-            if (item.packSize && item.packSize > 1 && item.quantity === 1 && !item.unitMode) {
-              item.quantity = item.packSize;
-              item.unitMode = true;
-              writeItem(item);
-            }
-            list.push(item);
+            list.push(normalizeItem(data[k]));
           }
         }
       }
@@ -95,6 +129,7 @@ function syncFirebase(manual) {
 }
 
 function writeItem(item) {
+  normalizeItem(item);
   isWriting = true;
   setStatus("wait", "Envoi...");
   fetch(FIREBASE_URL + "/inventaire/" + item.id + ".json", {
@@ -120,21 +155,6 @@ function deleteItem(id) {
     .then(function() { setStatus("ok", "Supprimé"); })
     .catch(function(err) { setStatus("err", "Erreur : " + err.message); })
     .finally(function() { isWriting = false; });
-}
-
-function getDays(iso) {
-  var t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return Math.round((new Date(iso + "T00:00:00") - t) / 86400000);
-}
-
-function getEffectiveDays(it) {
-  var d = getDays(it.expiryDate);
-  if (it.openedDate && it.openedExpiryDate) {
-    var dOpen = getDays(it.openedExpiryDate);
-    if (dOpen < d) return dOpen;
-  }
-  return d;
 }
 
 function findMatchesByBarcode(code) {
