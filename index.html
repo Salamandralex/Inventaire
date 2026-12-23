@@ -9,6 +9,8 @@
     body { -webkit-tap-highlight-color: transparent; }
     .scanner-laser { animation: scanline 2s infinite linear; }
     @keyframes scanline { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(110px); } }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col font-sans">
@@ -34,36 +36,47 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
         </button>
-        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-2.5 py-2 rounded-lg shadow">v16</span>
+        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-2.5 py-2 rounded-lg shadow">v17</span>
       </div>
     </div>
   </header>
 
-  <div id="alertBanner" class="hidden bg-red-600 text-white px-4 py-2.5 text-sm shadow">
+  <div id="alertBanner" class="hidden bg-red-600 text-white px-4 py-2 text-xs shadow">
     <div class="max-w-lg mx-auto flex items-center justify-between">
       <span id="alertBannerText" class="font-medium"></span>
       <button type="button" data-action="filter" data-val="urgent" class="underline font-bold ml-2">Voir</button>
     </div>
   </div>
 
-  <main class="flex-1 max-w-lg w-full mx-auto p-4 pb-24">
-    <!-- VUE 1 : LISTE INVENTAIRE -->
-    <section id="viewInventory">
-      <div class="mb-4 space-y-2.5">
-        <input type="text" id="searchInput" placeholder="Rechercher un produit..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm" />
-        <div class="flex gap-2 overflow-x-auto pb-1">
-          <button type="button" data-action="filter" data-val="all" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white shrink-0">Tous</button>
-          <button type="button" data-action="filter" data-val="opened" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">Entamés</button>
-          <button type="button" data-action="filter" data-val="urgent" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">Urgents (≤ 3j)</button>
-          <button type="button" data-action="filter" data-val="DLC" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">DLC</button>
-          <button type="button" data-action="filter" data-val="DLUO" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">DLUO</button>
+  <main class="flex-1 max-w-lg w-full mx-auto p-2.5 pb-24">
+    <!-- VUE 1 : LISTE INVENTAIRE AVEC BARRE D'ICÔNES À GAUCHE -->
+    <section id="viewInventory" class="flex items-start gap-2.5">
+      <!-- RAIL DE CATÉGORIES -->
+      <aside id="categoryRail" class="sticky top-[74px] w-[54px] shrink-0 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm flex flex-col gap-1 max-h-[calc(100vh-92px)] overflow-y-auto no-scrollbar">
+      </aside>
+
+      <!-- CONTENU PRINCIPAL -->
+      <div class="flex-1 min-w-0 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <input type="text" id="searchInput" placeholder="Rechercher..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
         </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button type="button" data-action="filter" data-val="all" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-700 text-white shrink-0">Tous</button>
+          <button type="button" data-action="filter" data-val="opened" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">Entamés</button>
+          <button type="button" data-action="filter" data-val="urgent" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">Urgents</button>
+          <button type="button" data-action="filter" data-val="DLC" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">DLC</button>
+          <button type="button" data-action="filter" data-val="DLUO" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 shrink-0">DLUO</button>
+        </div>
+        <div id="activeCategoryHeader" class="hidden flex items-center justify-between px-1">
+          <span id="activeCategoryTitle" class="text-xs font-extrabold text-slate-700"></span>
+          <button type="button" data-action="selectCategory" data-val="all" class="text-[11px] text-emerald-700 font-semibold underline">Tout voir</button>
+        </div>
+        <div id="productList" class="space-y-2.5"></div>
       </div>
-      <div id="productList" class="space-y-3"></div>
     </section>
 
     <!-- VUE 2 : SCANNER -->
-    <section id="viewScanBarcode" class="hidden space-y-4">
+    <section id="viewScanBarcode" class="hidden space-y-4 p-1.5">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-bold">1/2 — Scanner le code-barres</h2>
         <button type="button" data-action="home" class="text-sm text-slate-500 underline">Annuler</button>
@@ -130,6 +143,12 @@
       <div>
         <label class="text-xs font-semibold text-slate-600">Marque ou rayon (optionnel)</label>
         <input type="text" id="confirmBrand" placeholder="Ex: Boucherie, Primeur, Bio..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+      </div>
+
+      <!-- CATÉGORIE -->
+      <div>
+        <label class="text-xs font-semibold text-slate-600 block mb-1.5">Catégorie</label>
+        <div id="formCategoryGrid" class="flex flex-wrap gap-1.5"></div>
       </div>
 
       <!-- QUANTITÉ GLOBALE EN STOCK -->
@@ -255,7 +274,7 @@
       document.getElementById("syncStatusText").textContent = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=16"></script>
-  <script src="app-ui.js?v=16"></script>
+  <script src="app-core.js?v=17"></script>
+  <script src="app-ui.js?v=17"></script>
 </body>
 </html>
