@@ -3,6 +3,7 @@ var DB_URL_STORAGE_KEY = "grocery_firebase_url_v17";
 var CACHE_KEY = "grocery_inventory_v17";
 
 var CATEGORIES = [
+  { id: "frais",       label: "Frais",       icon: "🥬" },
   { id: "laitages",    label: "Laitages",    icon: "🥛" },
   { id: "desserts",    label: "Desserts",    icon: "🍮" },
   { id: "fromages",    label: "Fromages",    icon: "🧀" },
@@ -59,16 +60,17 @@ function detectCategoryFromOff(tags) {
   if (/frozen|surgele|ice-cream|glace|sorbet/.test(joined)) return "surgeles";
   if (/cleaning|detergent|hygiene|soap|savon|shampoo|toothpaste|lessive|maison/.test(joined)) return "maison";
   if (/fish|seafood|poisson|saumon|salmon|thon|tuna|shrimp|crevette|sardine|moule|surimi/.test(joined)) return "poisson";
-  if (/charcuterie|bacon|ham|jambon|lardon|sausage|saucisse|saucisson|rillettes|pate-de-campagne|terrine|chorizo|salami|mortadelle|coppa|pancetta|allumettes|knack|merguez|chipolata/.test(joined)) return "charcuterie";
-  if (/meat|poultry|chicken|poulet|beef|boeuf|pork|porc|dinde|turkey|duck|canard|veal|veau|lamb|agneau|steak|viande/.test(joined)) return "viande";
+  if (/charcuterie|bacon|ham|jambon|lardon|saucisson|sausage|saucisse|rillette|pate|terrine|chorizo|salami|mortadelle|rosette|coppa|pancetta|allumette/.test(joined)) return "charcuterie";
+  if (/meat|poultry|chicken|poulet|beef|boeuf|pork|porc|dinde|turkey|duck|canard|veal|veau|lamb|agneau|steak|escalope|viande/.test(joined)) return "viande";
   if (/cheese|fromage|camembert|comte|gruyere|emmental|mozzarella|chevre|rocquefort|brie|feta|parmesan|raclette/.test(joined)) return "fromages";
-  if (/dessert|liegeois|mousse|flan|creme-dessert|danette|tiramisu|riz-au-lait|semoule|panna-cotta|ile-flottante|creme-brulee|compote|pudding|dairy-dessert/.test(joined)) return "desserts";
-  if (/yogurt|yaourt|cream|creme|butter|beurre|dairy|laitier|fromage-blanc|petit-suisse|egg|oeuf|margarine/.test(joined)) return "laitages";
+  if (/dessert|liegeois|mousse|flan|tiramisu|creme-dessert|dairy-dessert|riz-au-lait|ile-flottante|profiterole|eclair|tartelette|panna-cotta|pudding/.test(joined)) return "desserts";
+  if (/yogurt|yaourt|cream|creme|butter|beurre|dairy|laitier|fromage-blanc|petit-suisse|egg|oeuf|margarine|kefir|skyr/.test(joined)) return "laitages";
   if (/prepared-meal|plat-prepare|quiche|pizza|tarte|feuillet|pasta-dough|pate-a-tarte|sandwich|wrap|taboule|houmous|traiteur|salad-meal/.test(joined)) return "traiteur";
   if (/bread|pain|brioche|croissant|baguette|boulangerie|viennoiserie|biscotte|rusk|pain-de-mie/.test(joined)) return "boulangerie";
   if (/chip|crisp|chips|aperitif|apero|peanut|cacahuete|pistache|nut|cracker|bretzel|popcorn|salty-snack/.test(joined)) return "snacks";
-  if (/fruit|apple|pomme|banana|banane|orange|strawberry|fraise|pear|poire|grape|raisin|berry/.test(joined)) return "fruits";
+  if (/fruit|apple|pomme|banana|banane|orange|strawberry|fraise|compote|pear|poire|grape|raisin|berry/.test(joined)) return "fruits";
   if (/vegetable|legume|spinach|epinard|tomato|tomate|carrot|carotte|potato|pomme-de-terre|salad|salade|courgette|broccoli|onion|oignon|garlic|ail|mushroom|champignon/.test(joined)) return "legumes";
+  if (/fresh|frais|refrigerated|produits-frais|fresh-food|pate-fraiche/.test(joined)) return "frais";
   if (/beverage|drink|boisson|water|eau|juice|jus|soda|cola|coffee|cafe|tea|the|infusion|wine|vin|beer|biere|milk|lait/.test(joined)) return "boissons";
   if (/biscuit|cookie|chocolate|chocolat|cereal|cereale|jam|confiture|honey|miel|sugar|sucre|spread|pate-a-tartiner|cake|gateau|candy|bonbon|sweet/.test(joined)) return "sucre";
   if (/pasta|pate|rice|riz|sauce|conserve|canned|oil|huile|vinegar|vinaigre|flour|farine|salt|sel|spice|epice|soup|soupe|broth|bouillon|mustard|moutarde|mayonnaise|ketchup|legumineuse|lentil|bean|haricot/.test(joined)) return "sale";
