@@ -18,6 +18,68 @@ function switchView(id) {
   document.getElementById("fabGroup").style.display = (id === "viewInventory") ? "flex" : "none";
 }
 
+function renderFormCategoryGrid() {
+  var grid = document.getElementById("formCategoryGrid");
+  if (!grid) return;
+  var html = "";
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    var c = CATEGORIES[i];
+    var active = (formCategory === c.id);
+    var cls = active
+      ? "px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900"
+      : "px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700";
+    html += '<button type="button" data-action="setFormCategory" data-val="' + c.id + '" class="' + cls + '">' +
+      c.icon + ' ' + c.label + '</button>';
+  }
+  grid.innerHTML = html;
+}
+
+function renderCategoryRail() {
+  var rail = document.getElementById("categoryRail");
+  if (!rail) return;
+
+  var counts = { all: inventory.length };
+  for (var i = 0; i < CATEGORIES.length; i++) counts[CATEGORIES[i].id] = 0;
+  for (var j = 0; j < inventory.length; j++) {
+    var cid = inventory[j].category || "autre";
+    counts[cid] = (counts[cid] || 0) + 1;
+  }
+
+  var isAll = (currentCategory === "all");
+  var html = '<button type="button" data-action="selectCategory" data-val="all" title="Tous" ' +
+    'class="relative w-full py-2 rounded-xl flex flex-col items-center justify-center transition active:scale-95 ' +
+    (isAll ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100') + '">' +
+    '<span class="text-lg leading-none">🏠</span>' +
+    '<span class="text-[9px] font-bold mt-0.5 leading-none">' + counts.all + '</span>' +
+  '</button>';
+
+  for (var k = 0; k < CATEGORIES.length; k++) {
+    var c = CATEGORIES[k];
+    var n = counts[c.id] || 0;
+    var active = (currentCategory === c.id);
+    if (n === 0 && !active) continue;
+    html += '<button type="button" data-action="selectCategory" data-val="' + c.id + '" title="' + c.label + '" ' +
+      'class="relative w-full py-2 rounded-xl flex flex-col items-center justify-center transition active:scale-95 ' +
+      (active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-700 hover:bg-slate-100') + '">' +
+      '<span class="text-lg leading-none">' + c.icon + '</span>' +
+      '<span class="text-[9px] font-bold mt-0.5 leading-none ' + (active ? 'text-emerald-100' : 'text-slate-500') + '">' + n + '</span>' +
+    '</button>';
+  }
+  rail.innerHTML = html;
+
+  var header = document.getElementById("activeCategoryHeader");
+  var title = document.getElementById("activeCategoryTitle");
+  if (header && title) {
+    if (currentCategory === "all") {
+      header.classList.add("hidden");
+    } else {
+      var obj = getCategoryObj(currentCategory);
+      title.textContent = obj.icon + " " + obj.label + " (" + (counts[currentCategory] || 0) + ")";
+      header.classList.remove("hidden");
+    }
+  }
+}
+
 function openSettingsView() {
   switchView("viewSettings");
   document.getElementById("settingDbUrl").value = FIREBASE_URL;
@@ -213,6 +275,7 @@ function startManualAdd() {
   scannedCode = "";
   productImg = "";
   formOpenedEntries = [];
+  formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
   document.getElementById("confirmProductImg").classList.add("hidden");
   document.getElementById("formHeading").textContent = "Nouvel article (sans code-barres)";
@@ -221,6 +284,7 @@ function startManualAdd() {
   document.getElementById("confirmBrand").value = "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = 1;
+  renderFormCategoryGrid();
   updatePackPreview();
   setDateType("DLC");
   setRelDate(4, 0, true);
@@ -380,6 +444,7 @@ function openNewLotFromMatch() {
   if (!matchedTemplate) return openNewProductFormFromApi(scannedCode);
   editingItemId = null;
   formOpenedEntries = [];
+  formCategory = matchedTemplate.category || "autre";
   productImg = matchedTemplate.image || "";
   switchView("viewConfirm");
 
@@ -393,6 +458,7 @@ function openNewLotFromMatch() {
   document.getElementById("confirmBrand").value = matchedTemplate.brand || "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
+  renderFormCategoryGrid();
   updatePackPreview();
 
   setDateType(matchedTemplate.dateType || "DLC");
@@ -403,6 +469,7 @@ function openNewLotFromMatch() {
 function openNewProductFormFromApi(code) {
   productImg = "";
   formOpenedEntries = [];
+  formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
   img.classList.add("hidden");
@@ -412,6 +479,7 @@ function openNewProductFormFromApi(code) {
   document.getElementById("confirmBrand").value = "";
   document.getElementById("confirmQty").value = 1;
   document.getElementById("confirmPackSize").value = 1;
+  renderFormCategoryGrid();
   updatePackPreview();
   setDateType("DLC");
   setRelDate(7, 0, true);
@@ -423,6 +491,8 @@ function openNewProductFormFromApi(code) {
         document.getElementById("confirmName").value = data.product.product_name_fr || data.product.product_name || "Produit (" + code + ")";
         document.getElementById("confirmBrand").value = data.product.brands || "";
         document.getElementById("productFetchStatus").textContent = "Produit reconnu (" + code + ")";
+        formCategory = detectCategoryFromOff(data.product.categories_tags || []);
+        renderFormCategoryGrid();
         var url = data.product.image_front_small_url || data.product.image_front_url || "";
         if (url) { productImg = url; img.src = url; img.classList.remove("hidden"); }
       } else {
@@ -442,6 +512,7 @@ function openEditItem(id) {
   editingItemId = target.id;
   scannedCode = target.barcode || "";
   productImg = target.image || "";
+  formCategory = target.category || "autre";
   formOpenedEntries = target.openedEntries.map(function(op) {
     return { id: op.id, openedDate: op.openedDate, keepDays: op.keepDays || 0 };
   });
@@ -461,6 +532,7 @@ function openEditItem(id) {
   document.getElementById("confirmBrand").value = target.brand || "";
   document.getElementById("confirmQty").value = packCount;
   document.getElementById("confirmPackSize").value = pSize;
+  renderFormCategoryGrid();
   updatePackPreview();
 
   setDateType(target.dateType || "DLC");
@@ -515,6 +587,7 @@ function saveProduct() {
     barcode: scannedCode,
     name: nameVal,
     brand: document.getElementById("confirmBrand").value.trim(),
+    category: formCategory || "autre",
     image: productImg,
     dateType: dateType,
     packSize: packVal,
@@ -571,6 +644,7 @@ function updateCardQty(id, delta) {
 }
 
 function renderInventory() {
+  renderCategoryRail();
   var container = document.getElementById("productList");
   var q = document.getElementById("searchInput").value.toLowerCase().trim();
 
@@ -596,7 +670,7 @@ function renderInventory() {
     banner.classList.remove("hidden");
     var parts = [];
     if (urgents > 0) parts.push(urgents + " urgent(s) ≤ 3j");
-    if (openedUnitsTotal > 0) parts.push(openedUnitsTotal + " unité(s) entamée(s)");
+    if (openedUnitsTotal > 0) parts.push(openedUnitsTotal + " entamé(s)");
     document.getElementById("alertBannerText").textContent = "À consommer : " + parts.join(" • ");
   } else {
     banner.classList.add("hidden");
@@ -604,6 +678,7 @@ function renderInventory() {
 
   var filtered = sorted.filter(function(item) {
     var effD = getItemEffectiveDays(item);
+    if (currentCategory !== "all" && (item.category || "autre") !== currentCategory) return false;
     if (currentFilter === "opened" && item.openedEntries.length === 0) return false;
     if (currentFilter === "urgent" && effD > 3) return false;
     if (currentFilter === "DLC" && item.dateType !== "DLC") return false;
@@ -613,7 +688,7 @@ function renderInventory() {
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = '<div class="text-center py-12 text-slate-500 text-sm">Aucun article à afficher.</div>';
+    container.innerHTML = '<div class="text-center py-10 text-slate-500 text-xs">Aucun article dans cette catégorie.</div>';
     return;
   }
 
@@ -624,19 +699,21 @@ function renderInventory() {
     var dt = formatFrDate(it.expiryDate);
     var badge = "bg-emerald-100 text-emerald-800";
     var label = "Dans " + d + " j";
-    if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + " j)"; }
-    else if (d === 0) { badge = "bg-red-600 text-white"; label = "Aujourd'hui !"; }
+    if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + "j)"; }
+    else if (d === 0) { badge = "bg-red-600 text-white"; label = "Aujourd'hui"; }
     else if (d <= 3) { badge = "bg-red-100 text-red-800"; }
     else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
 
-    var fallbackLabel = it.barcode ? "EAN" : "VRAC";
+    var catObj = getCategoryObj(it.category);
+    var fallbackLabel = catObj.icon;
     var imgTag = it.image
-      ? '<img src="' + it.image + '" class="w-12 h-12 rounded-xl object-contain bg-slate-50 border shrink-0" />'
-      : '<div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center text-[11px] font-bold shrink-0">' + fallbackLabel + '</div>';
+      ? '<img src="' + it.image + '" class="w-10 h-10 rounded-xl object-contain bg-slate-50 border shrink-0" />'
+      : '<div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-base shrink-0">' + fallbackLabel + '</div>';
 
     var isPack = (it.packSize && it.packSize > 1);
     var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
-    var packBadge = isPack ? '<span class="text-[11px] text-emerald-700 font-semibold">(Pack de ' + it.packSize + ')</span>' : '';
+    var packBadge = isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '';
+    var catPill = '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">' + catObj.icon + ' ' + catObj.label + '</span>';
 
     var openedBadges = "";
     for (var k = 0; k < it.openedEntries.length; k++) {
@@ -647,49 +724,48 @@ function renderInventory() {
         var limD = getDays(getEntryEffectiveLimit(it, op));
         keepInfo = limD < 0 ? (" • dépassé (" + Math.abs(limD) + "j)") : (" • garde " + limD + "j");
       }
-      openedBadges += '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500 text-white">' +
-        prefix + 'Entamé le ' + formatFrDate(op.openedDate) + keepInfo + '</span>';
+      openedBadges += '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">' +
+        prefix + 'Entamé ' + formatFrDate(op.openedDate).slice(0, 5) + keepInfo + '</span>';
     }
 
     var hasOpened = it.openedEntries.length > 0;
     var cardStyle = hasOpened
-      ? 'bg-amber-50/50 p-3 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2'
-      : 'bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
+      ? 'bg-amber-50/50 p-2.5 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2'
+      : 'bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
 
     var controlsHtml = isPack
       ? '<div class="flex flex-col items-end gap-1 shrink-0">' +
-          '<div class="flex items-center gap-1">' +
-            '<span class="text-[10px] text-slate-500 font-medium mr-0.5">Unités</span>' +
+          '<div class="flex items-center gap-0.5">' +
+            '<span class="text-[9px] text-slate-500 mr-0.5">U</span>' +
             '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button>' +
-            '<span class="text-xs font-bold w-6 text-center">' + it.quantity + '</span>' +
+            '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
             '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button>' +
           '</div>' +
-          '<div class="flex items-center gap-1">' +
-            '<span class="text-[10px] text-emerald-700 font-medium mr-0.5">Packs</span>' +
+          '<div class="flex items-center gap-0.5">' +
+            '<span class="text-[9px] text-emerald-700 mr-0.5">P</span>' +
             '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button>' +
-            '<span class="text-xs font-bold w-6 text-center text-emerald-800">' + packsLeft + '</span>' +
+            '<span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span>' +
             '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button>' +
           '</div>' +
         '</div>'
       : '<div class="flex items-center gap-1 shrink-0">' +
-          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">-</button>' +
-          '<span class="text-xs font-bold w-6 text-center">' + it.quantity + '</span>' +
-          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">+</button>' +
+          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">-</button>' +
+          '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
+          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">+</button>' +
         '</div>';
 
     html += '<div class="' + cardStyle + '">' +
-      '<div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer active:opacity-70">' +
+      '<div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer active:opacity-70">' +
         imgTag +
         '<div class="min-w-0 flex-1">' +
-          '<div class="font-bold text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
-          '<div class="flex items-center gap-1.5 flex-wrap">' +
-            (it.brand ? '<span class="text-xs text-slate-500 truncate">' + it.brand + '</span>' : '') +
-            packBadge +
+          '<div class="font-bold text-xs sm:text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
+          '<div class="flex items-center gap-1 mt-0.5 flex-wrap">' +
+            catPill + packBadge +
           '</div>' +
-          '<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">' +
+          '<div class="flex items-center gap-1 mt-1 flex-wrap">' +
             openedBadges +
-            '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
-            '<span class="text-xs text-slate-600">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
+            '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span>' +
+            '<span class="text-[10px] text-slate-600">' + dt + '</span>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -712,6 +788,14 @@ document.addEventListener("click", function(e) {
   else if (act === "home") switchView("viewInventory");
   else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
   else if (act === "newLotFromMatch") openNewLotFromMatch();
+  else if (act === "selectCategory") {
+    currentCategory = btn.getAttribute("data-val") || "all";
+    renderInventory();
+  }
+  else if (act === "setFormCategory") {
+    formCategory = btn.getAttribute("data-val") || "autre";
+    renderFormCategoryGrid();
+  }
   else if (act === "matchAddOpened") {
     addOpenedUnitToItem(btn.getAttribute("data-id"));
     refreshExistingMatchView();
@@ -777,8 +861,8 @@ document.addEventListener("click", function(e) {
     for (var i = 0; i < chips.length; i++) {
       var active = chips[i].getAttribute("data-val") === currentFilter;
       chips[i].className = active
-        ? "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white shrink-0"
-        : "filter-chip px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shrink-0";
+        ? "filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-700 text-white shrink-0"
+        : "filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 shrink-0";
     }
     renderInventory();
   }
