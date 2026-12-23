@@ -1,10 +1,23 @@
 var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var DB_URL_STORAGE_KEY = "grocery_firebase_url_v16";
-var CACHE_KEY = "grocery_inventory_v16";
+var DB_URL_STORAGE_KEY = "grocery_firebase_url_v17";
+var CACHE_KEY = "grocery_inventory_v17";
 
-var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
+var CATEGORIES = [
+  { id: "frais",    label: "Frais",       icon: "🥛" },
+  { id: "viande",   label: "Viande",      icon: "🥩" },
+  { id: "fruits",   label: "Fruits/Lég.", icon: "🥦" },
+  { id: "surgeles", label: "Surgelés",    icon: "❄️" },
+  { id: "epicerie", label: "Épicerie",    icon: "🥫" },
+  { id: "boissons", label: "Boissons",    icon: "🥤" },
+  { id: "bebe",     label: "Bébé",        icon: "🍼" },
+  { id: "autre",    label: "À classer",   icon: "📦" }
+];
+
+var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || localStorage.getItem("grocery_firebase_url_v16") || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 var inventory = [];
 var currentFilter = "all";
+var currentCategory = "all";
+var formCategory = "autre";
 var activeStream = null;
 var scanTimer = null;
 var scannedCode = "";
@@ -19,6 +32,26 @@ try {
   inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
 } catch (e) {
   inventory = [];
+}
+
+function getCategoryObj(catId) {
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    if (CATEGORIES[i].id === catId) return CATEGORIES[i];
+  }
+  return CATEGORIES[CATEGORIES.length - 1];
+}
+
+function detectCategoryFromOff(tags) {
+  if (!tags || !Array.isArray(tags)) return "autre";
+  var joined = tags.join(" ").toLowerCase();
+  if (/baby|infant|lait-infantile|bebe/.test(joined)) return "bebe";
+  if (/frozen|surgele|ice-cream|glace/.test(joined)) return "surgeles";
+  if (/meat|poultry|bacon|ham|jambon|chicken|beef|pork|fish|seafood|poisson|saumon|viande|charcuterie/.test(joined)) return "viande";
+  if (/yogurt|yaourt|cheese|fromage|cream|creme|butter|beurre|dairy|laitier|dessert|egg|oeuf|fresh|frais|pate/.test(joined)) return "frais";
+  if (/fruit|vegetable|legume|salad|salade|tomato|apple|epinard|spinach/.test(joined)) return "fruits";
+  if (/beverage|drink|boisson|water|juice|jus|soda|coffee|tea|wine|beer|milk|lait/.test(joined)) return "boissons";
+  if (/pasta|rice|cereal|biscuit|chocolate|sauce|conserve|canned|oil|flour|sugar|bread|pain|snack/.test(joined)) return "epicerie";
+  return "autre";
 }
 
 function getTodayIso() {
@@ -50,6 +83,7 @@ function normalizeItem(item) {
     item.quantity = item.packSize;
     item.unitMode = true;
   }
+  if (!item.category) item.category = "autre";
   if (!Array.isArray(item.openedEntries)) {
     item.openedEntries = item.openedDate
       ? [{ id: item.id + "_op1", openedDate: item.openedDate, keepDays: 0 }]
