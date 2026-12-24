@@ -15,33 +15,50 @@
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col font-sans">
 
-  <header class="bg-emerald-700 text-white px-4 py-3 shadow-md sticky top-0 z-30">
-    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
-      <div>
-        <h1 class="text-lg font-bold leading-tight">Inventaire Courses</h1>
-        <div class="flex items-center gap-1.5 text-xs text-emerald-100 mt-0.5">
-          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>
-          <span id="syncStatusText">Chargement...</span>
-        </div>
+  <!-- BANDEAU COMPACT -->
+  <header class="bg-emerald-700 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-lg mx-auto px-3 py-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <h1 class="text-base font-bold leading-none truncate">Inventaire Courses</h1>
+        <span id="syncIconWrap" title="État de synchronisation" class="flex items-center justify-center w-5 h-5 rounded-full bg-emerald-800/80 shrink-0">
+          <svg id="syncLinkIcon" class="w-3.5 h-3.5 text-amber-300" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+        </span>
       </div>
-      <div class="flex items-center gap-2">
-        <button type="button" data-action="sync" title="Actualiser" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-action="sync" title="Actualiser" class="p-1.5 rounded-lg bg-emerald-800 active:scale-95">
           <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
         </button>
-        <button type="button" data-action="openSettings" title="Paramètres" class="p-2 rounded-lg bg-emerald-800 active:scale-95">
+        <button type="button" data-action="openSettings" title="Paramètres" class="p-1.5 rounded-lg bg-emerald-800 active:scale-95">
           <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
         </button>
-        <span id="btnDbLabel" class="bg-white text-emerald-800 font-semibold text-xs px-2.5 py-2 rounded-lg shadow">v17</span>
       </div>
     </div>
+
+    <!-- BARRE D'ONGLETS -->
+    <nav class="bg-emerald-800/90 border-t border-emerald-600/50">
+      <div class="max-w-lg mx-auto grid grid-cols-3 text-xs font-bold">
+        <button type="button" id="tabBtnInventory" data-action="tab" data-val="inventory" class="py-2 flex items-center justify-center gap-1 border-b-2 border-white text-white">
+          <span>📦</span><span>Inventaire</span>
+        </button>
+        <button type="button" id="tabBtnIdeas" data-action="tab" data-val="ideas" class="py-2 flex items-center justify-center gap-1 border-b-2 border-transparent text-emerald-200">
+          <span>💡</span><span>Inspirations</span>
+        </button>
+        <button type="button" id="tabBtnShopping" data-action="tab" data-val="shopping" class="py-2 flex items-center justify-center gap-1 border-b-2 border-transparent text-emerald-200">
+          <span>🛒</span><span>Courses</span>
+          <span id="shoppingCountBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold leading-none">0</span>
+        </button>
+      </div>
+    </nav>
   </header>
 
-  <div id="alertBanner" class="hidden bg-red-600 text-white px-4 py-2 text-xs shadow">
+  <div id="alertBanner" class="hidden bg-red-600 text-white px-4 py-1.5 text-xs shadow">
     <div class="max-w-lg mx-auto flex items-center justify-between">
       <span id="alertBannerText" class="font-medium"></span>
       <button type="button" data-action="filter" data-val="urgent" class="underline font-bold ml-2">Voir</button>
@@ -49,13 +66,9 @@
   </div>
 
   <main class="flex-1 max-w-lg w-full mx-auto p-2.5 pb-24">
-    <!-- VUE 1 : LISTE INVENTAIRE AVEC BARRE D'ICÔNES À GAUCHE -->
+    <!-- VUE 1 : INVENTAIRE -->
     <section id="viewInventory" class="flex items-start gap-2.5">
-      <!-- RAIL DE CATÉGORIES -->
-      <aside id="categoryRail" class="sticky top-[74px] w-[54px] shrink-0 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm flex flex-col gap-1 max-h-[calc(100vh-92px)] overflow-y-auto no-scrollbar">
-      </aside>
-
-      <!-- CONTENU PRINCIPAL -->
+      <aside id="categoryRail" class="sticky top-[88px] w-[54px] shrink-0 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm flex flex-col gap-1 max-h-[calc(100vh-105px)] overflow-y-auto no-scrollbar"></aside>
       <div class="flex-1 min-w-0 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <input type="text" id="searchInput" placeholder="Rechercher..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
@@ -73,6 +86,43 @@
         </div>
         <div id="productList" class="space-y-2.5"></div>
       </div>
+    </section>
+
+    <!-- VUE 1B : INSPIRATIONS (Prête pour v21) -->
+    <section id="viewIdeas" class="hidden space-y-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold">💡 Inspirations recettes</h2>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">v21</span>
+      </div>
+      <p class="text-xs text-slate-600">
+        Cet espace te permettra de cocher tes ingrédients (en priorité les <strong>entamés</strong> et <strong>urgents</strong>) et de générer des idées de recettes directement grâce à ta clé API Gemini gratuite.
+      </p>
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+        <div class="font-bold">À préparer dès maintenant :</div>
+        <p>Va dans <strong>Paramètres</strong> pour coller ta clé API Gemini gratuite (optionnel, créée sur <em>aistudio.google.com</em>).</p>
+      </div>
+    </section>
+
+    <!-- VUE 1C : COURSES -->
+    <section id="viewShopping" class="hidden space-y-3">
+      <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-slate-800">🛒 Liste de courses</h2>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-action="copyShoppingList" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold shadow-sm active:scale-95">
+              📋 Copier
+            </button>
+            <button type="button" data-action="clearCheckedShopping" class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold active:scale-95">
+              Vider cochés
+            </button>
+          </div>
+        </div>
+        <div class="flex gap-1.5">
+          <input type="text" id="shoppingManualInput" placeholder="Ajouter un article (ex: Beurre, Lessive...)" class="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+          <button type="button" data-action="addManualShopping" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-sm font-bold active:scale-95">+</button>
+        </div>
+      </div>
+      <div id="shoppingListContainer" class="space-y-2.5"></div>
     </section>
 
     <!-- VUE 2 : SCANNER -->
@@ -144,14 +194,10 @@
         <label class="text-xs font-semibold text-slate-600">Marque ou rayon (optionnel)</label>
         <input type="text" id="confirmBrand" placeholder="Ex: Boucherie, Primeur, Bio..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
       </div>
-
-      <!-- CATÉGORIE -->
       <div>
         <label class="text-xs font-semibold text-slate-600 block mb-1.5">Catégorie</label>
         <div id="formCategoryGrid" class="flex flex-wrap gap-1.5"></div>
       </div>
-
-      <!-- QUANTITÉ GLOBALE EN STOCK -->
       <div class="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-emerald-950">Stock total & Conditionnement</span>
@@ -187,21 +233,17 @@
         </div>
       </div>
 
-      <!-- SECTION SÉPARÉE : SUIVI DES ARTICLES ENTAMÉS -->
       <div class="bg-amber-50/90 p-3 rounded-xl border-2 border-amber-300 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div>
             <span class="text-xs font-extrabold text-amber-950 block">Suivi des articles entamés</span>
             <span id="formOpenedSummary" class="text-[11px] text-amber-800">Aucune unité entamée</span>
           </div>
-          <button type="button" data-action="formAddOpened" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95 shrink-0">
-            + Entamer 1
-          </button>
+          <button type="button" data-action="formAddOpened" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95 shrink-0">+ Entamer 1</button>
         </div>
         <div id="formOpenedList" class="space-y-2"></div>
       </div>
 
-      <!-- DATE DE PÉREMPTION (DLC / DLUO) -->
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="btnTypeDLC" data-action="dateType" data-val="DLC" class="py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900">DLC (Impérative)</button>
         <button type="button" id="btnTypeDLUO" data-action="dateType" data-val="DLUO" class="py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600">DLUO (Optimale)</button>
@@ -241,19 +283,39 @@
         <h2 class="text-base font-bold">Paramètres</h2>
         <button type="button" data-action="home" class="text-sm text-slate-500 underline">Retour</button>
       </div>
+
+      <!-- DRIVES & MAGASINS -->
+      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+        <div>
+          <label class="text-xs font-bold text-slate-700 block">Drives & Magasins affichés (onglet Courses)</label>
+          <p class="text-[11px] text-slate-500 mt-0.5">Cochez uniquement les enseignes que vous souhaitez afficher à côté de vos articles.</p>
+        </div>
+        <div id="settingsDrivesList" class="grid grid-cols-2 gap-2"></div>
+      </div>
+
+      <!-- CLÉ API GEMINI (v21) -->
+      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+        <div>
+          <label class="text-xs font-bold text-slate-700 block">Clé API Gemini (Recettes IA - gratuit)</label>
+          <p class="text-[11px] text-slate-500 mt-0.5">Stockée uniquement sur cet appareil pour l'onglet Inspirations.</p>
+          <input type="password" id="settingGeminiKey" placeholder="AIza..."
+            class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
+        </div>
+      </div>
+
+      <!-- FIREBASE -->
       <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
         <div>
           <label class="text-xs font-bold text-slate-700 block">URL de la base de données Firebase</label>
-          <p class="text-[11px] text-slate-500 mt-0.5">Adresse Realtime Database utilisée pour partager l'inventaire.</p>
           <input type="url" id="settingDbUrl" placeholder="https://votre-projet-default-rtdb.firebaseio.com"
-            class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
+            class="w-full mt-1.5 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
         </div>
         <div class="flex items-center justify-between gap-2 pt-1">
           <button type="button" data-action="resetDbUrl" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-600">
             Réinitialiser défaut
           </button>
           <button type="button" data-action="saveSettings" class="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold shadow">
-            Enregistrer & Tester
+            Enregistrer
           </button>
         </div>
       </div>
@@ -271,10 +333,11 @@
 
   <script>
     window.onerror = function(msg, url, line) {
-      document.getElementById("syncStatusText").textContent = "Err L" + line + ": " + msg;
+      var wrap = document.getElementById("syncIconWrap");
+      if (wrap) wrap.title = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=19"></script>
-  <script src="app-ui.js?v=19"></script>
+  <script src="app-core.js?v=20"></script>
+  <script src="app-ui.js?v=20"></script>
 </body>
 </html>
