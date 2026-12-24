@@ -274,13 +274,12 @@ function callGeminiApi(promptText) {
   if (!apiKey) {
     return Promise.reject(new Error("Aucune clé API Gemini configurée. Allez dans Paramètres pour l'ajouter."));
   }
-  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + encodeURIComponent(apiKey);
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" + encodeURIComponent(apiKey);
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: promptText }] }],
-      generationConfig: { temperature: 0.7 }
+      contents: [{ parts: [{ text: promptText }] }]
     })
   })
     .then(function(r) { return r.json(); })
