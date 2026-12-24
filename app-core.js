@@ -1,6 +1,20 @@
 var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var DB_URL_STORAGE_KEY = "grocery_firebase_url_v17";
-var CACHE_KEY = "grocery_inventory_v17";
+var DB_URL_STORAGE_KEY = "grocery_firebase_url_v20";
+var CACHE_KEY = "grocery_inventory_v20";
+var SHOPPING_CACHE_KEY = "grocery_shopping_v20";
+var DRIVES_KEY = "grocery_enabled_drives_v20";
+var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
+
+var DRIVES = [
+  { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
+  { id: "leclerc",     label: "E.Leclerc",   url: function(q) { return "https://www.leclercdrive.fr/recherche.aspx?TexteRecherche=" + encodeURIComponent(q); } },
+  { id: "auchan",      label: "Auchan",      url: function(q) { return "https://www.auchan.fr/recherche?text=" + encodeURIComponent(q); } },
+  { id: "intermarche", label: "Intermarché", url: function(q) { return "https://www.intermarche.com/recherche/" + encodeURIComponent(q); } },
+  { id: "coursesu",    label: "Courses U",   url: function(q) { return "https://www.coursesu.com/recherche?q=" + encodeURIComponent(q); } },
+  { id: "chronodrive", label: "Chronodrive", url: function(q) { return "https://www.chronodrive.com/search?text=" + encodeURIComponent(q); } },
+  { id: "monoprix",    label: "Monoprix",    url: function(q) { return "https://courses.monoprix.fr/search?q=" + encodeURIComponent(q); } },
+  { id: "picard",      label: "Picard",      url: function(q) { return "https://www.picard.fr/recherche?q=" + encodeURIComponent(q); } }
+];
 
 var CATEGORIES = [
   { id: "frais",       label: "Frais",       icon: "🥬" },
@@ -24,8 +38,10 @@ var CATEGORIES = [
   { id: "autre",       label: "À classer",   icon: "📦" }
 ];
 
-var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || localStorage.getItem("grocery_firebase_url_v16") || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
+var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || localStorage.getItem("grocery_firebase_url_v17") || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 var inventory = [];
+var shoppingList = [];
+var enabledDrives = ["carrefour"];
 var currentFilter = "all";
 var currentCategory = "all";
 var formCategory = "autre";
@@ -39,11 +55,12 @@ var matchedTemplate = null;
 var formOpenedEntries = [];
 var isWriting = false;
 
+try { inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); } catch (e) { inventory = []; }
+try { shoppingList = JSON.parse(localStorage.getItem(SHOPPING_CACHE_KEY) || "[]"); } catch (e) { shoppingList = []; }
 try {
-  inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
-} catch (e) {
-  inventory = [];
-}
+  var savedDrives = JSON.parse(localStorage.getItem(DRIVES_KEY) || "null");
+  if (Array.isArray(savedDrives) && savedDrives.length > 0) enabledDrives = savedDrives;
+} catch (e) {}
 
 function getCategoryObj(catId) {
   for (var i = 0; i < CATEGORIES.length; i++) {
@@ -55,7 +72,6 @@ function getCategoryObj(catId) {
 function detectCategoryFromOff(tags) {
   if (!tags || !Array.isArray(tags)) return "autre";
   var joined = tags.join(" ").toLowerCase();
-
   if (/baby|infant|lait-infantile|bebe|bledina|gallia/.test(joined)) return "bebe";
   if (/frozen|surgele|ice-cream|glace|sorbet/.test(joined)) return "surgeles";
   if (/cleaning|detergent|hygiene|soap|savon|shampoo|toothpaste|lessive|maison/.test(joined)) return "maison";
@@ -74,7 +90,6 @@ function detectCategoryFromOff(tags) {
   if (/beverage|drink|boisson|water|eau|juice|jus|soda|cola|coffee|cafe|tea|the|infusion|wine|vin|beer|biere|milk|lait/.test(joined)) return "boissons";
   if (/biscuit|cookie|chocolate|chocolat|cereal|cereale|jam|confiture|honey|miel|sugar|sucre|spread|pate-a-tartiner|cake|gateau|candy|bonbon|sweet/.test(joined)) return "sucre";
   if (/pasta|pate|rice|riz|sauce|conserve|canned|oil|huile|vinegar|vinaigre|flour|farine|salt|sel|spice|epice|soup|soupe|broth|bouillon|mustard|moutarde|mayonnaise|ketchup|legumineuse|lentil|bean|haricot/.test(joined)) return "sale";
-
   return "autre";
 }
 
@@ -142,47 +157,54 @@ function getItemEffectiveDays(item) {
 }
 
 function setStatus(state, text) {
-  var el = document.getElementById("syncStatusText");
-  var dot = document.getElementById("syncDot");
-  if (el) el.textContent = text;
-  if (!dot) return;
-  if (state === "ok") dot.className = "w-2 h-2 rounded-full bg-green-400 inline-block";
-  else if (state === "wait") dot.className = "w-2 h-2 rounded-full bg-sky-300 animate-ping inline-block";
-  else dot.className = "w-2 h-2 rounded-full bg-red-400 inline-block";
+  var icon = document.getElementById("syncLinkIcon");
+  var wrap = document.getElementById("syncIconWrap");
+  if (wrap && text) wrap.title = text;
+  if (!icon) return;
+  if (state === "ok") icon.setAttribute("class", "w-3.5 h-3.5 text-green-300");
+  else if (state === "wait") icon.setAttribute("class", "w-3.5 h-3.5 text-sky-300 animate-pulse");
+  else icon.setAttribute("class", "w-3.5 h-3.5 text-red-400");
 }
 
 function syncFirebase(manual) {
   if (manual) setStatus("wait", "Synchronisation...");
-  fetch(FIREBASE_URL + "/inventaire.json?t=" + Date.now())
-    .then(function(res) {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.json();
-    })
-    .then(function(data) {
+  var t = Date.now();
+  Promise.all([
+    fetch(FIREBASE_URL + "/inventaire.json?t=" + t).then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }),
+    fetch(FIREBASE_URL + "/courses.json?t=" + t).then(function(r) { if (!r.ok) return null; return r.json(); })
+  ])
+    .then(function(results) {
+      var invData = results[0];
+      var shopData = results[1];
       var list = [];
-      if (data) {
-        for (var k in data) {
-          if (data[k]) {
-            list.push(normalizeItem(data[k]));
-          }
+      if (invData) {
+        for (var k in invData) {
+          if (invData[k]) list.push(normalizeItem(invData[k]));
         }
       }
       inventory = list;
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+
+      var sList = [];
+      if (shopData) {
+        for (var sk in shopData) {
+          if (shopData[sk]) sList.push(shopData[sk]);
+        }
+      }
+      shoppingList = sList;
+      localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+
       if (typeof renderInventory === "function") renderInventory();
+      if (typeof renderShoppingList === "function") renderShoppingList();
       if (typeof refreshExistingMatchView === "function" && !document.getElementById("viewExistingMatch").classList.contains("hidden")) {
         refreshExistingMatchView();
       }
       var now = new Date();
       var h = ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2) + ":" + ("0" + now.getSeconds()).slice(-2);
-      var lbl = document.getElementById("btnDbLabel");
-      if (lbl) lbl.textContent = "Connecté";
       setStatus("ok", "Synchronisé (" + h + ")");
     })
     .catch(function(err) {
-      var lbl = document.getElementById("btnDbLabel");
-      if (lbl) lbl.textContent = "Hors-ligne";
-      setStatus("err", "Erreur : " + err.message);
+      setStatus("err", "Hors-ligne : " + err.message);
     });
 }
 
@@ -199,17 +221,34 @@ function writeItem(item) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       setStatus("ok", "Sauvegardé");
     })
-    .catch(function(err) {
-      setStatus("err", "Échec : " + err.message);
-    })
-    .finally(function() {
-      isWriting = false;
-    });
+    .catch(function(err) { setStatus("err", "Échec : " + err.message); })
+    .finally(function() { isWriting = false; });
 }
 
 function deleteItem(id) {
   isWriting = true;
   fetch(FIREBASE_URL + "/inventaire/" + id + ".json", { method: "DELETE" })
+    .then(function() { setStatus("ok", "Supprimé"); })
+    .catch(function(err) { setStatus("err", "Erreur : " + err.message); })
+    .finally(function() { isWriting = false; });
+}
+
+function writeShoppingItem(item) {
+  isWriting = true;
+  setStatus("wait", "Envoi...");
+  fetch(FIREBASE_URL + "/courses/" + item.id + ".json", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(item)
+  })
+    .then(function() { setStatus("ok", "Sauvegardé"); })
+    .catch(function(err) { setStatus("err", "Échec : " + err.message); })
+    .finally(function() { isWriting = false; });
+}
+
+function deleteShoppingItem(id) {
+  isWriting = true;
+  fetch(FIREBASE_URL + "/courses/" + id + ".json", { method: "DELETE" })
     .then(function() { setStatus("ok", "Supprimé"); })
     .catch(function(err) { setStatus("err", "Erreur : " + err.message); })
     .finally(function() { isWriting = false; });
