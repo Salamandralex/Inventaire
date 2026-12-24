@@ -6,6 +6,13 @@ var RECIPES_CACHE_KEY = "grocery_recipes_v21";
 var DRIVES_KEY = "grocery_enabled_drives_v21";
 var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
 
+var GEMINI_MODELS = [
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-3.8-flash",
+  "gemini-2.0-flash"
+];
+
 var DRIVES = [
   { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
   { id: "leclerc",     label: "E.Leclerc",   url: function(q) { return "https://www.leclercdrive.fr/recherche.aspx?TexteRecherche=" + encodeURIComponent(q); } },
@@ -269,19 +276,23 @@ function findMatchesByBarcode(code) {
     .sort(function(a, b) { return a.expiryDate.localeCompare(b.expiryDate); });
 }
 
-function callGeminiApi(promptText) {
-  var apiKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
-  if (!apiKey) {
-    return Promise.reject(new Error("Aucune clé API Gemini configurée. Allez dans Paramètres pour l'ajouter."));
-  }
-  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" + encodeURIComponent(apiKey);
-  return fetch(url, {
+function fetchWithTimeout(url, options, timeoutMs) {
+  if (typeof AbortController === "undefined") return fetch(url, options);
+  var controller = new AbortController();
+  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 10000);
+  var opts = Object.assign({}, options, { signal: controller.signal });
+  return fetch(url, opts).finally(function() { clearTimeout(timer); });
+}
+
+function callGeminiWithModel(modelName, apiKey, promptText) {
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + encodeURIComponent(apiKey);
+  return fetchWithTimeout(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ parts: [{ text: promptText }] }]
     })
-  })
+  }, 10000)
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (data.error) throw new Error(data.error.message || "Erreur API Gemini");
@@ -290,4 +301,22 @@ function callGeminiApi(promptText) {
       if (!text) throw new Error("Réponse vide de l'IA.");
       return text;
     });
+}
+
+function callGeminiApi(promptText) {
+  var apiKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+  if (!apiKey) {
+    return Promise.reject(new Error("Aucune clé API Gemini configurée. Allez dans Paramètres pour l'ajouter."));
+  }
+  function tryIndex(idx, lastErr) {
+    if (idx >= GEMINI_MODELS.length) {
+      return Promise.reject(lastErr || new Error("Tous les modèles IA sont temporairement indisponibles."));
+    }
+    var model = GEMINI_MODELS[idx];
+    return callGeminiWithModel(model, apiKey, promptText).catch(function(err) {
+      var msg = (err && err.name === "AbortError") ? "Délai dépassé" : (err.message || "");
+      return tryIndex(idx + 1, new Error(msg));
+    });
+  }
+  return tryIndex(0, null);
 }
