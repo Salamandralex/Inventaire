@@ -75,6 +75,60 @@ function addToShoppingList(name, barcode, category, brand) {
   writeShoppingItem(newItem);
 }
 
+/* ====== POPUP FICHE PRODUIT (OPEN FOOD FACTS) ====== */
+function openProductModal(barcode) {
+  var modal = document.getElementById("productModal");
+  var titleEl = document.getElementById("modalTitle");
+  var contentEl = document.getElementById("modalContent");
+  var offLink = document.getElementById("modalOffLink");
+  if (!modal || !barcode) return;
+
+  titleEl.textContent = "Chargement...";
+  contentEl.innerHTML = '<div class="text-center py-6 text-slate-500">Récupération des infos produit...</div>';
+  offLink.href = "https://fr.openfoodfacts.org/produit/" + encodeURIComponent(barcode);
+  modal.classList.remove("hidden");
+
+  fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(barcode) + ".json")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.status === 1 && data.product) {
+        var p = data.product;
+        var name = p.product_name_fr || p.product_name || "Produit";
+        var brand = p.brands || "";
+        var qty = p.quantity || "";
+        var img = p.image_front_small_url || p.image_front_url || "";
+        var nutri = p.nutriscore_grade ? String(p.nutriscore_grade).toUpperCase() : "";
+        var cats = p.categories ? p.categories.split(",").slice(0, 3).join(", ") : "";
+
+        titleEl.textContent = name;
+        var html = "";
+        if (img) {
+          html += '<div class="flex justify-center"><img src="' + img + '" alt="" class="max-h-40 rounded-xl object-contain border bg-slate-50 p-1" /></div>';
+        }
+        html += '<div class="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">';
+        if (brand) html += '<div><span class="font-bold text-slate-600">Marque :</span> ' + brand + '</div>';
+        if (qty) html += '<div><span class="font-bold text-slate-600">Format :</span> ' + qty + '</div>';
+        if (nutri) html += '<div><span class="font-bold text-slate-600">Nutri-Score :</span> <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">' + nutri + '</span></div>';
+        if (cats) html += '<div><span class="font-bold text-slate-600">Catégories :</span> ' + cats + '</div>';
+        html += '<div><span class="font-bold text-slate-600">Code EAN :</span> <span class="font-mono">' + barcode + '</span></div>';
+        html += '</div>';
+        contentEl.innerHTML = html;
+      } else {
+        titleEl.textContent = "Produit introuvable";
+        contentEl.innerHTML = '<div class="text-center py-4 text-slate-500">Aucune fiche trouvée pour le code ' + barcode + '.</div>';
+      }
+    })
+    .catch(function() {
+      titleEl.textContent = "Erreur";
+      contentEl.innerHTML = '<div class="text-center py-4 text-red-600">Impossible de charger la fiche produit.</div>';
+    });
+}
+
+function closeProductModal() {
+  var modal = document.getElementById("productModal");
+  if (modal) modal.classList.add("hidden");
+}
+
 function renderShoppingList() {
   updateShoppingBadge();
   var container = document.getElementById("shoppingListContainer");
@@ -99,7 +153,7 @@ function renderShoppingList() {
 
     var linksHtml = "";
     if (it.barcode) {
-      linksHtml += '<a href="https://fr.openfoodfacts.org/produit/' + encodeURIComponent(it.barcode) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold active:scale-95">ℹ️ Fiche</a>';
+      linksHtml += '<button type="button" data-action="openProductModal" data-barcode="' + encodeURIComponent(it.barcode) + '" class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold active:scale-95">ℹ️ Fiche</button>';
     }
     for (var d = 0; d < activeDrives.length; d++) {
       var dr = activeDrives[d];
@@ -149,7 +203,7 @@ function copyShoppingListText() {
   } else { prompt("Copiez cette liste :", text); }
 }
 
-/* ====== INSPIRATIONS & RECETTES IA (v21) ====== */
+/* ====== INSPIRATIONS & RECETTES IA ====== */
 function renderIdeasView() {
   var ingEl = document.getElementById("ideasIngredientsList");
   if (!ingEl) return;
@@ -803,7 +857,14 @@ document.addEventListener("click", function(e) {
   var btn = e.target.closest("[data-action]");
   if (!btn) return;
   var act = btn.getAttribute("data-action");
-  if (act === "sync") syncFirebase(true);
+  if (act === "openProductModal") {
+    openProductModal(decodeURIComponent(btn.getAttribute("data-barcode") || ""));
+  }
+  else if (act === "closeModal") { closeProductModal(); }
+  else if (act === "closeModalBackdrop") {
+    if (e.target.id === "productModal") closeProductModal();
+  }
+  else if (act === "sync") syncFirebase(true);
   else if (act === "tab") {
     var t = btn.getAttribute("data-val");
     if (t === "inventory") switchView("viewInventory");
