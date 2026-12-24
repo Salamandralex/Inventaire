@@ -35,7 +35,7 @@ function switchView(id) {
   if (banner && id !== "viewInventory") banner.classList.add("hidden");
 
   if (id === "viewInventory") updateTabStyles("inventory");
-  else if (id === "viewIdeas") updateTabStyles("ideas");
+  else if (id === "viewIdeas") { updateTabStyles("ideas"); renderIdeasView(); }
   else if (id === "viewShopping") { updateTabStyles("shopping"); renderShoppingList(); }
 }
 
@@ -54,16 +54,17 @@ function updateShoppingBadge() {
 function promptAddToShopping(item) {
   if (!item || !item.name) return;
   if (confirm("Vous avez terminé \"" + item.name + "\".\nL'ajouter à la liste de courses ?")) {
-    addToShoppingList(item.name, item.barcode || "", item.category || "autre");
+    addToShoppingList(item.name, item.barcode || "", item.category || "autre", item.brand || "");
   }
 }
 
-function addToShoppingList(name, barcode, category) {
+function addToShoppingList(name, barcode, category, brand) {
   var cleanName = String(name || "").trim();
   if (!cleanName) return;
   var newItem = {
     id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
     name: cleanName,
+    brand: brand || "",
     barcode: barcode || "",
     category: category || "autre",
     checked: false
@@ -96,10 +97,13 @@ function renderShoppingList() {
     var catObj = getCategoryObj(it.category || "autre");
     var queryTerm = it.barcode ? it.barcode : it.name;
 
-    var driveBtns = "";
+    var linksHtml = "";
+    if (it.barcode) {
+      linksHtml += '<a href="https://fr.openfoodfacts.org/produit/' + encodeURIComponent(it.barcode) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold active:scale-95">ℹ️ Fiche</a>';
+    }
     for (var d = 0; d < activeDrives.length; d++) {
       var dr = activeDrives[d];
-      driveBtns += '<a href="' + dr.url(queryTerm) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold active:scale-95">🛒 ' + dr.label + '</a>';
+      linksHtml += '<a href="' + dr.url(queryTerm) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold active:scale-95">🛒 ' + dr.label + '</a>';
     }
 
     html +=
@@ -107,12 +111,15 @@ function renderShoppingList() {
         '<div class="flex items-center justify-between gap-2">' +
           '<label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">' +
             '<input type="checkbox" data-action="toggleShopCheck" data-id="' + it.id + '" ' + (it.checked ? 'checked' : '') + ' class="w-4 h-4 accent-emerald-700 shrink-0" />' +
-            '<span class="text-sm font-bold truncate ' + (it.checked ? 'line-through text-slate-500' : 'text-slate-900') + '">' + it.name + '</span>' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="text-sm font-bold truncate ' + (it.checked ? 'line-through text-slate-500' : 'text-slate-900') + '">' + it.name + '</div>' +
+              (it.brand ? '<div class="text-[11px] text-slate-500 truncate">' + it.brand + '</div>' : '') +
+            '</div>' +
           '</label>' +
           '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">' + catObj.icon + '</span>' +
           '<button type="button" data-action="deleteShop" data-id="' + it.id + '" class="text-slate-400 hover:text-red-600 px-1.5 text-sm font-bold">×</button>' +
         '</div>' +
-        (driveBtns ? '<div class="flex items-center gap-1.5 flex-wrap pl-6">' + driveBtns + '</div>' : '') +
+        (linksHtml ? '<div class="flex items-center gap-1.5 flex-wrap pl-6">' + linksHtml + '</div>' : '') +
       '</div>';
   }
   container.innerHTML = html;
@@ -121,35 +128,206 @@ function renderShoppingList() {
 function copyShoppingListText() {
   var pending = shoppingList.filter(function(it) { return !it.checked; });
   if (pending.length === 0) return alert("Aucun article à copier.");
-
   var byCat = {};
   for (var i = 0; i < pending.length; i++) {
     var cid = pending[i].category || "autre";
     if (!byCat[cid]) byCat[cid] = [];
     byCat[cid].push(pending[i].name);
   }
-
   var lines = ["🛒 Liste de courses :"];
   for (var k = 0; k < CATEGORIES.length; k++) {
     var c = CATEGORIES[k];
     if (byCat[c.id]) {
       lines.push("\n" + c.icon + " " + c.label);
-      for (var j = 0; j < byCat[c.id].length; j++) {
-        lines.push("• " + byCat[c.id][j]);
-      }
+      for (var j = 0; j < byCat[c.id].length; j++) lines.push("• " + byCat[c.id][j]);
     }
   }
-
   var text = lines.join("\n");
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(function() {
-      alert("Liste copiée ! Prête à coller dans WhatsApp ou Jowzy.");
-    }).catch(function() { prompt("Copiez cette liste :", text); });
-  } else {
-    prompt("Copiez cette liste :", text);
-  }
+    navigator.clipboard.writeText(text).then(function() { alert("Liste copiée ! Prête à coller dans WhatsApp ou Jowzy."); })
+      .catch(function() { prompt("Copiez cette liste :", text); });
+  } else { prompt("Copiez cette liste :", text); }
 }
 
+/* ====== INSPIRATIONS & RECETTES IA (v21) ====== */
+function renderIdeasView() {
+  var ingEl = document.getElementById("ideasIngredientsList");
+  if (!ingEl) return;
+
+  var sorted = inventory.slice().map(normalizeItem).sort(function(a, b) {
+    var aPrio = (a.openedEntries.length > 0 || getItemEffectiveDays(a) <= 3) ? 0 : 1;
+    var bPrio = (b.openedEntries.length > 0 || getItemEffectiveDays(b) <= 3) ? 0 : 1;
+    if (aPrio !== bPrio) return aPrio - bPrio;
+    return getItemEffectiveDays(a) - getItemEffectiveDays(b);
+  });
+
+  if (sorted.length === 0) {
+    ingEl.innerHTML = '<p class="text-xs text-slate-500">Aucun article en inventaire.</p>';
+  } else {
+    var seen = {};
+    var html = "";
+    for (var i = 0; i < sorted.length; i++) {
+      var it = sorted[i];
+      var key = it.name.toLowerCase().trim();
+      if (seen[key]) continue;
+      seen[key] = true;
+      var selected = selectedIdeaIngredients.indexOf(it.name) !== -1;
+      var isPrio = (it.openedEntries.length > 0 || getItemEffectiveDays(it) <= 3);
+      var cls = selected
+        ? "px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-700 text-white border border-emerald-700"
+        : (isPrio ? "px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300" : "px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300");
+      html += '<button type="button" data-action="toggleIdeaIng" data-val="' + it.name.replace(/"/g, "&quot;") + '" class="' + cls + '">' +
+        (isPrio && !selected ? "🔥 " : "") + it.name + '</button>';
+    }
+    ingEl.innerHTML = html;
+  }
+  renderIdeasResults();
+  renderSavedRecipes();
+}
+
+function setIdeasStatus(msg, isErr) {
+  var el = document.getElementById("ideasStatusMsg");
+  if (!el) return;
+  if (!msg) { el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  el.className = isErr
+    ? "text-xs font-medium text-red-800 bg-red-50 px-3 py-2 rounded-lg border border-red-200"
+    : "text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200";
+  el.textContent = msg;
+}
+
+function generateRecipeIdeas() {
+  if (selectedIdeaIngredients.length === 0) {
+    return alert("Sélectionnez au moins un ingrédient ci-dessus.");
+  }
+  var extra = document.getElementById("ideasExtraNotes").value.trim();
+  var btn = document.getElementById("btnGenerateIdeas");
+  btn.disabled = true;
+  setIdeasStatus("Recherche de 4 idées courtes...", false);
+
+  var prompt = "Tu es un assistant cuisine français. Avec ces ingrédients disponibles : " + selectedIdeaIngredients.join(", ") +
+    (extra ? (". Contrainte/envie : " + extra) : "") +
+    ". Propose exactement 4 idées de recettes courtes (sans détailler les étapes). " +
+    "Réponds UNIQUEMENT avec un tableau JSON valide (sans texte autour ni balises markdown), au format : " +
+    '[{"title":"Nom","summary":"1 phrase courte","used":["ingrédient1"],"missing":["ingrédient manquant éventuel"]}]';
+
+  callGeminiApi(prompt)
+    .then(function(raw) {
+      var clean = raw.replace(/```json|```/gi, "").trim();
+      var parsed = JSON.parse(clean);
+      if (!Array.isArray(parsed)) throw new Error("Format inattendu.");
+      generatedIdeas = parsed.map(function(it, idx) {
+        return {
+          id: "idea_" + Date.now() + "_" + idx,
+          title: it.title || "Recette",
+          summary: it.summary || "",
+          used: Array.isArray(it.used) ? it.used : [],
+          missing: Array.isArray(it.missing) ? it.missing : [],
+          details: ""
+        };
+      });
+      setIdeasStatus("", false);
+      renderIdeasResults();
+    })
+    .catch(function(err) {
+      setIdeasStatus("Erreur : " + err.message, true);
+    })
+    .finally(function() { btn.disabled = false; });
+}
+
+function renderIdeasResults() {
+  var wrap = document.getElementById("ideasResultsWrap");
+  var list = document.getElementById("ideasResultsList");
+  if (!wrap || !list) return;
+  if (generatedIdeas.length === 0) { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+
+  var html = "";
+  for (var i = 0; i < generatedIdeas.length; i++) {
+    var rec = generatedIdeas[i];
+    var missingTxt = rec.missing.length > 0 ? ("Manque : " + rec.missing.join(", ")) : "Tous les ingrédients principaux en stock !";
+    html +=
+      '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">' +
+        '<div class="font-bold text-sm text-slate-900">' + rec.title + '</div>' +
+        '<p class="text-xs text-slate-600">' + rec.summary + '</p>' +
+        '<div class="text-[11px] font-semibold ' + (rec.missing.length > 0 ? 'text-amber-700' : 'text-emerald-700') + '">' + missingTxt + '</div>' +
+        (rec.details ? '<div class="text-xs text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + rec.details + '</div>' : '') +
+        '<div class="flex items-center gap-1.5 flex-wrap pt-1">' +
+          (!rec.details ? '<button type="button" data-action="detailIdea" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold active:scale-95">📖 Voir la recette</button>' : '') +
+          '<button type="button" data-action="saveIdea" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold active:scale-95">⭐ Sauvegarder</button>' +
+          (rec.missing.length > 0 ? '<button type="button" data-action="ideaMissingToShop" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold active:scale-95">🛒 Manquants</button>' : '') +
+        '</div>' +
+      '</div>';
+  }
+  list.innerHTML = html;
+}
+
+function detailRecipeObject(rec, onDone) {
+  setIdeasStatus("Rédaction de la recette \"" + rec.title + "\"...", false);
+  var prompt = "Détaille en français la recette \"" + rec.title + "\". " +
+    "Ingrédients disponibles : " + (rec.used || []).join(", ") + ". " +
+    "Ingrédients manquants estimés : " + (rec.missing || []).join(", ") + ". " +
+    "Donne de façon concise et claire : 1) Temps & portions, 2) Ingrédients avec quantités, 3) Étapes numérotées.";
+
+  callGeminiApi(prompt)
+    .then(function(text) {
+      rec.details = text.trim();
+      setIdeasStatus("", false);
+      onDone();
+    })
+    .catch(function(err) {
+      setIdeasStatus("Erreur : " + err.message, true);
+    });
+}
+
+function saveRecipeToCarnet(rec) {
+  var saved = {
+    id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
+    title: rec.title,
+    summary: rec.summary || "",
+    used: rec.used || [],
+    missing: rec.missing || [],
+    details: rec.details || ""
+  };
+  savedRecipes.unshift(saved);
+  localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
+  renderSavedRecipes();
+  writeSavedRecipe(saved);
+}
+
+function renderSavedRecipes() {
+  var countEl = document.getElementById("savedRecipesCount");
+  var listEl = document.getElementById("savedRecipesList");
+  if (!listEl) return;
+  if (countEl) countEl.textContent = savedRecipes.length;
+
+  if (savedRecipes.length === 0) {
+    listEl.innerHTML = '<div class="text-center py-6 text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">Aucune recette sauvegardée pour l\'instant.</div>';
+    return;
+  }
+
+  var html = "";
+  for (var i = 0; i < savedRecipes.length; i++) {
+    var r = savedRecipes[i];
+    var missing = Array.isArray(r.missing) ? r.missing : [];
+    html +=
+      '<div class="bg-white p-3.5 rounded-2xl border border-amber-200 shadow-sm space-y-2">' +
+        '<div class="flex items-start justify-between gap-2">' +
+          '<div class="font-bold text-sm text-slate-900">' + r.title + '</div>' +
+          '<button type="button" data-action="deleteSavedRec" data-id="' + r.id + '" class="text-slate-400 hover:text-red-600 text-sm font-bold px-1">×</button>' +
+        '</div>' +
+        (r.summary ? '<p class="text-xs text-slate-600">' + r.summary + '</p>' : '') +
+        (r.details ? '<div class="text-xs text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + r.details + '</div>' : '') +
+        '<div class="flex items-center gap-1.5 flex-wrap pt-1">' +
+          (!r.details ? '<button type="button" data-action="detailSavedRec" data-id="' + r.id + '" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold active:scale-95">📖 Détailler</button>' : '') +
+          (missing.length > 0 ? '<button type="button" data-action="savedMissingToShop" data-id="' + r.id + '" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold active:scale-95">🛒 Ajouter manquants (' + missing.length + ')</button>' : '') +
+        '</div>' +
+      '</div>';
+  }
+  listEl.innerHTML = html;
+}
+
+/* ====== PARAMÈTRES ====== */
 function renderSettingsDrives() {
   var list = document.getElementById("settingsDrivesList");
   if (!list) return;
@@ -174,14 +352,10 @@ function openSettingsView() {
 
 function saveSettingsUrl() {
   var raw = document.getElementById("settingDbUrl").value.trim().replace(/\/+$/, "");
-  if (!raw || raw.indexOf("https://") !== 0) {
-    return alert("Veuillez saisir une URL valide commençant par https://");
-  }
+  if (!raw || raw.indexOf("https://") !== 0) return alert("Veuillez saisir une URL valide commençant par https://");
   var cbs = document.querySelectorAll(".drive-checkbox");
   var chosen = [];
-  for (var i = 0; i < cbs.length; i++) {
-    if (cbs[i].checked) chosen.push(cbs[i].value);
-  }
+  for (var i = 0; i < cbs.length; i++) { if (cbs[i].checked) chosen.push(cbs[i].value); }
   enabledDrives = chosen;
   localStorage.setItem(DRIVES_KEY, JSON.stringify(enabledDrives));
 
@@ -202,6 +376,7 @@ function resetSettingsUrl() {
   saveSettingsUrl();
 }
 
+/* ====== CATÉGORIES & INVENTAIRE ====== */
 function renderFormCategoryGrid() {
   var grid = document.getElementById("formCategoryGrid");
   if (!grid) return;
@@ -220,14 +395,12 @@ function renderFormCategoryGrid() {
 function renderCategoryRail() {
   var rail = document.getElementById("categoryRail");
   if (!rail) return;
-
   var counts = { all: inventory.length };
   for (var i = 0; i < CATEGORIES.length; i++) counts[CATEGORIES[i].id] = 0;
   for (var j = 0; j < inventory.length; j++) {
     var cid = inventory[j].category || "autre";
     counts[cid] = (counts[cid] || 0) + 1;
   }
-
   var isAll = (currentCategory === "all");
   var html = '<button type="button" data-action="selectCategory" data-val="all" title="Tous" ' +
     'class="relative w-full py-2 rounded-xl flex flex-col items-center justify-center transition active:scale-95 ' +
@@ -235,7 +408,6 @@ function renderCategoryRail() {
     '<span class="text-lg leading-none">🏠</span>' +
     '<span class="text-[9px] font-bold mt-0.5 leading-none">' + counts.all + '</span>' +
   '</button>';
-
   for (var k = 0; k < CATEGORIES.length; k++) {
     var c = CATEGORIES[k];
     var n = counts[c.id] || 0;
@@ -249,13 +421,11 @@ function renderCategoryRail() {
     '</button>';
   }
   rail.innerHTML = html;
-
   var header = document.getElementById("activeCategoryHeader");
   var title = document.getElementById("activeCategoryTitle");
   if (header && title) {
-    if (currentCategory === "all") {
-      header.classList.add("hidden");
-    } else {
+    if (currentCategory === "all") header.classList.add("hidden");
+    else {
       var obj = getCategoryObj(currentCategory);
       title.textContent = obj.icon + " " + obj.label + " (" + (counts[currentCategory] || 0) + ")";
       header.classList.remove("hidden");
@@ -264,77 +434,56 @@ function renderCategoryRail() {
 }
 
 function getFormTotalUnits() {
-  var packs = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
-  var perPack = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
-  return packs * perPack;
+  return Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1) *
+    Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
 }
 
 function updatePackPreview() {
   var packs = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var perPack = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
-  var lblOuter = document.getElementById("lblOuterQty");
-  var lblPack = document.getElementById("lblPackSize");
-  var preview = document.getElementById("totalUnitsPreview");
-
-  lblOuter.textContent = (perPack > 1) ? "Nombre de packs" : "Quantité d'articles";
-  if (lblPack) lblPack.textContent = "Unités / pack";
-
+  document.getElementById("lblOuterQty").textContent = (perPack > 1) ? "Nombre de packs" : "Quantité d'articles";
   var total = packs * perPack;
-  preview.textContent = (perPack > 1)
+  document.getElementById("totalUnitsPreview").textContent = (perPack > 1)
     ? ("Total : " + total + " unités (" + packs + " pack" + (packs > 1 ? "s" : "") + " de " + perPack + ")")
     : ("Total : " + total + (total > 1 ? " unités" : " unité"));
-
   if (formOpenedEntries.length > total) formOpenedEntries = formOpenedEntries.slice(0, total);
   renderFormOpenedList();
 }
 
 function renderKeepButtons(actionName, idAttr, idxAttr, currentKeep) {
-  var presets = [
-    { days: 3, label: "3 j" }, { days: 5, label: "5 j" },
-    { days: 7, label: "1 sem" }, { days: 14, label: "2 sem" },
-    { days: 30, label: "1 mois" }, { days: 0, label: "Illimité" }
-  ];
+  var presets = [{ days: 3, label: "3 j" }, { days: 5, label: "5 j" }, { days: 7, label: "1 sem" }, { days: 14, label: "2 sem" }, { days: 30, label: "1 mois" }, { days: 0, label: "Illimité" }];
   var html = '<div class="flex items-center gap-1 flex-wrap pt-1"><span class="text-[10px] text-amber-900 font-semibold mr-0.5">Garde :</span>';
   for (var i = 0; i < presets.length; i++) {
     var p = presets[i];
     var active = (Number(currentKeep || 0) === p.days);
-    var cls = active
-      ? "px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold"
-      : "px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 text-[10px] font-semibold";
-    html += '<button type="button" data-action="' + actionName + '" ' + idAttr + ' ' + idxAttr + ' data-keep="' + p.days + '" class="' + cls + '">' + p.label + '</button>';
+    html += '<button type="button" data-action="' + actionName + '" ' + idAttr + ' ' + idxAttr + ' data-keep="' + p.days + '" class="' +
+      (active ? "px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold" : "px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 text-[10px] font-semibold") + '">' + p.label + '</button>';
   }
   return html + '</div>';
 }
 
 function renderFormOpenedList() {
-  var total = getFormTotalUnits();
-  var count = formOpenedEntries.length;
+  var total = getFormTotalUnits(), count = formOpenedEntries.length;
   var closedCount = Math.max(0, total - count);
-  var sumEl = document.getElementById("formOpenedSummary");
-  var listEl = document.getElementById("formOpenedList");
+  var sumEl = document.getElementById("formOpenedSummary"), listEl = document.getElementById("formOpenedList");
   if (!sumEl || !listEl) return;
-
-  sumEl.textContent = count > 0
-    ? (count + " entamé(s) • " + closedCount + " fermé(s) sur " + total)
-    : ("Aucune unité entamée (" + total + " fermé(s))");
-
+  sumEl.textContent = count > 0 ? (count + " entamé(s) • " + closedCount + " fermé(s) sur " + total) : ("Aucune unité entamée (" + total + " fermé(s))");
   if (count === 0) { listEl.innerHTML = ""; return; }
   var html = "";
   for (var i = 0; i < count; i++) {
     var op = formOpenedEntries[i];
     var keepText = op.keepDays > 0 ? ("Jusqu'au " + formatFrDate(addDaysToIso(op.openedDate, op.keepDays))) : "Sans limite après ouverture";
-    html +=
-      '<div class="p-2.5 rounded-lg bg-white border border-amber-300 space-y-1.5">' +
-        '<div class="flex items-center justify-between gap-2">' +
-          '<span class="text-xs font-extrabold text-amber-950">Unité entamée #' + (i + 1) + '</span>' +
-          '<div class="flex items-center gap-1.5">' +
-            '<input type="date" data-form-op-date="' + i + '" value="' + op.openedDate + '" class="px-2 py-1 border border-amber-300 rounded text-[11px] font-bold bg-amber-50/40" />' +
-            '<button type="button" data-action="formRemoveOpened" data-idx="' + i + '" class="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px] font-bold">Retirer</button>' +
-          '</div>' +
+    html += '<div class="p-2.5 rounded-lg bg-white border border-amber-300 space-y-1.5">' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<span class="text-xs font-extrabold text-amber-950">Unité entamée #' + (i + 1) + '</span>' +
+        '<div class="flex items-center gap-1.5">' +
+          '<input type="date" data-form-op-date="' + i + '" value="' + op.openedDate + '" class="px-2 py-1 border border-amber-300 rounded text-[11px] font-bold bg-amber-50/40" />' +
+          '<button type="button" data-action="formRemoveOpened" data-idx="' + i + '" class="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px] font-bold">Retirer</button>' +
         '</div>' +
-        '<div class="text-[11px] text-amber-800 font-medium">' + keepText + '</div>' +
-        renderKeepButtons("formSetOpenedKeep", "", 'data-idx="' + i + '"', op.keepDays) +
-      '</div>';
+      '</div>' +
+      '<div class="text-[11px] text-amber-800 font-medium">' + keepText + '</div>' +
+      renderKeepButtons("formSetOpenedKeep", "", 'data-idx="' + i + '"', op.keepDays) +
+    '</div>';
   }
   listEl.innerHTML = html;
 }
@@ -345,10 +494,7 @@ function addOpenedUnitToItem(itemId) {
       var it = normalizeItem(inventory[i]);
       if (it.openedEntries.length >= it.quantity) return alert("Toutes les unités en stock sont déjà entamées.");
       it.openedEntries.push({ id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000), openedDate: getTodayIso(), keepDays: 0 });
-      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-      renderInventory();
-      writeItem(it);
-      break;
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); writeItem(it); break;
     }
   }
 }
@@ -357,13 +503,8 @@ function setOpenedEntryKeep(itemId, entryId, keepDays) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === itemId) {
       var it = normalizeItem(inventory[i]);
-      for (var j = 0; j < it.openedEntries.length; j++) {
-        if (it.openedEntries[j].id === entryId) { it.openedEntries[j].keepDays = keepDays; break; }
-      }
-      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-      renderInventory();
-      writeItem(it);
-      break;
+      for (var j = 0; j < it.openedEntries.length; j++) { if (it.openedEntries[j].id === entryId) { it.openedEntries[j].keepDays = keepDays; break; } }
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); writeItem(it); break;
     }
   }
 }
@@ -373,10 +514,7 @@ function closeOpenedEntry(itemId, entryId) {
     if (inventory[i].id === itemId) {
       var it = normalizeItem(inventory[i]);
       it.openedEntries = it.openedEntries.filter(function(op) { return op.id !== entryId; });
-      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-      renderInventory();
-      writeItem(it);
-      break;
+      localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); writeItem(it); break;
     }
   }
 }
@@ -385,21 +523,13 @@ function consumeOpenedEntry(itemId, entryId) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === itemId) {
       var it = normalizeItem(inventory[i]);
-      var snapshot = { name: it.name, barcode: it.barcode, category: it.category };
+      var snapshot = { name: it.name, barcode: it.barcode, category: it.category, brand: it.brand };
       it.openedEntries = it.openedEntries.filter(function(op) { return op.id !== entryId; });
       var next = (it.quantity || 1) - 1;
       if (next <= 0) {
-        inventory.splice(i, 1);
-        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-        renderInventory();
-        deleteItem(itemId);
-        promptAddToShopping(snapshot);
+        inventory.splice(i, 1); localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); deleteItem(itemId); promptAddToShopping(snapshot);
       } else {
-        it.quantity = next;
-        it.unitMode = true;
-        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-        renderInventory();
-        writeItem(it);
+        it.quantity = next; it.unitMode = true; localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); writeItem(it);
       }
       break;
     }
@@ -413,14 +543,9 @@ function startManualAdd() {
   document.getElementById("confirmProductImg").classList.add("hidden");
   document.getElementById("formHeading").textContent = "Nouvel article (sans code-barres)";
   document.getElementById("productFetchStatus").textContent = "Vrac, fruits & légumes, boucherie...";
-  document.getElementById("confirmName").value = "";
-  document.getElementById("confirmBrand").value = "";
-  document.getElementById("confirmQty").value = 1;
-  document.getElementById("confirmPackSize").value = 1;
-  renderFormCategoryGrid();
-  updatePackPreview();
-  setDateType("DLC");
-  setRelDate(4, 0, true);
+  document.getElementById("confirmName").value = ""; document.getElementById("confirmBrand").value = "";
+  document.getElementById("confirmQty").value = 1; document.getElementById("confirmPackSize").value = 1;
+  renderFormCategoryGrid(); updatePackPreview(); setDateType("DLC"); setRelDate(4, 0, true);
   setTimeout(function() { document.getElementById("confirmName").focus(); }, 100);
 }
 
@@ -429,51 +554,35 @@ function startScan() {
   switchView("viewScanBarcode");
   document.getElementById("manualBarcodeInput").value = "";
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    document.getElementById("barcodeHint").textContent = "Caméra non accessible. Saisissez le code EAN ci-dessous.";
-    return;
+    document.getElementById("barcodeHint").textContent = "Caméra non accessible. Saisissez le code EAN ci-dessous."; return;
   }
   navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
     .then(function(stream) {
       activeStream = stream;
-      var video = document.getElementById("videoBarcode");
-      video.srcObject = stream;
+      var video = document.getElementById("videoBarcode"); video.srcObject = stream;
       if ("BarcodeDetector" in window) {
         var detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
         scanTimer = setInterval(function() {
           if (video.readyState === video.HAVE_ENOUGH_DATA) {
-            detector.detect(video).then(function(codes) {
-              if (codes.length > 0 && codes[0].rawValue) onBarcode(codes[0].rawValue);
-            }).catch(function() {});
+            detector.detect(video).then(function(codes) { if (codes.length > 0 && codes[0].rawValue) onBarcode(codes[0].rawValue); }).catch(function() {});
           }
         }, 350);
-      } else {
-        document.getElementById("barcodeHint").textContent = "Saisissez le code EAN manuellement ci-dessous.";
-      }
+      } else { document.getElementById("barcodeHint").textContent = "Saisissez le code EAN manuellement ci-dessous."; }
     })
-    .catch(function() {
-      document.getElementById("barcodeHint").textContent = "Accès caméra refusé. Saisissez le code EAN ci-dessous.";
-    });
+    .catch(function() { document.getElementById("barcodeHint").textContent = "Accès caméra refusé. Saisissez le code EAN ci-dessous."; });
 }
 
 function onBarcode(code) {
   if (!code) return;
-  editingItemId = null;
-  scannedCode = String(code).trim();
+  editingItemId = null; scannedCode = String(code).trim();
   var matches = findMatchesByBarcode(scannedCode);
-  if (matches.length > 0) {
-    matchedTemplate = matches[0];
-    productImg = matchedTemplate.image || "";
-    showExistingMatchView(matches);
-    return;
-  }
-  matchedTemplate = null;
-  openNewProductFormFromApi(scannedCode);
+  if (matches.length > 0) { matchedTemplate = matches[0]; productImg = matchedTemplate.image || ""; showExistingMatchView(matches); return; }
+  matchedTemplate = null; openNewProductFormFromApi(scannedCode);
 }
 
 function showExistingMatchView(matches) {
   switchView("viewExistingMatch");
-  var ref = matches[0];
-  var img = document.getElementById("matchProductImg");
+  var ref = matches[0], img = document.getElementById("matchProductImg");
   if (ref.image) { img.src = ref.image; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   document.getElementById("matchProductName").textContent = ref.name;
   document.getElementById("matchProductBrand").textContent = ref.brand || "Sans marque";
@@ -482,120 +591,67 @@ function showExistingMatchView(matches) {
 }
 
 function refreshExistingMatchView() {
-  var matches = findMatchesByBarcode(scannedCode);
-  var listEl = document.getElementById("existingLotsList");
-  if (matches.length === 0) {
-    listEl.innerHTML = '<div class="p-3 rounded-xl bg-amber-50 text-amber-800 text-xs font-medium text-center">Plus aucun lot en stock pour cet article.</div>';
-    return;
-  }
+  var matches = findMatchesByBarcode(scannedCode), listEl = document.getElementById("existingLotsList");
+  if (matches.length === 0) { listEl.innerHTML = '<div class="p-3 rounded-xl bg-amber-50 text-amber-800 text-xs font-medium text-center">Plus aucun lot en stock.</div>'; return; }
   var html = "";
   for (var i = 0; i < matches.length; i++) {
-    var it = normalizeItem(matches[i]);
-    var d = getDays(it.expiryDate);
-    var dt = formatFrDate(it.expiryDate);
-    var badge = "bg-emerald-100 text-emerald-800";
-    var label = "Dans " + d + " j";
+    var it = normalizeItem(matches[i]), d = getDays(it.expiryDate), dt = formatFrDate(it.expiryDate);
+    var badge = "bg-emerald-100 text-emerald-800", label = "Dans " + d + " j";
     if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + " j)"; }
     else if (d === 0) { badge = "bg-red-600 text-white"; label = "Aujourd'hui !"; }
     else if (d <= 3) { badge = "bg-red-100 text-red-800"; }
     else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
-
-    var isPack = (it.packSize && it.packSize > 1);
-    var openedCount = it.openedEntries.length;
-    var closedCount = Math.max(0, it.quantity - openedCount);
+    var isPack = (it.packSize && it.packSize > 1), openedCount = it.openedEntries.length, closedCount = Math.max(0, it.quantity - openedCount);
     var stockSummary = it.quantity + (it.quantity > 1 ? " unités" : " unité") + (openedCount > 0 ? (" (" + closedCount + " fermé(s), " + openedCount + " entamé(s))") : "");
-
     var openedListHtml = "";
     if (openedCount > 0) {
       openedListHtml += '<div class="pt-2 border-t border-amber-200 space-y-2"><div class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">Unités déjà entamées (' + openedCount + ') :</div>';
       for (var k = 0; k < openedCount; k++) {
-        var op = it.openedEntries[k];
-        var lim = getEntryEffectiveLimit(it, op);
-        var remD = getDays(lim);
-        var limBadge = remD < 0
-          ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">Dépassé (' + Math.abs(remD) + ' j)</span>'
-          : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">Reste ' + remD + ' j</span>';
-        openedListHtml +=
-          '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">' +
-            '<div class="flex items-center justify-between gap-1.5 flex-wrap">' +
-              '<span class="text-xs font-bold text-amber-950">#' + (k + 1) + ' • Entamé le ' + formatFrDate(op.openedDate) + '</span>' + limBadge +
-            '</div>' +
-            renderKeepButtons("matchSetKeep", 'data-id="' + it.id + '"', 'data-entry="' + op.id + '"', op.keepDays) +
-            '<div class="flex items-center gap-1.5 pt-1">' +
-              '<button type="button" data-action="matchConsumeOpened" data-id="' + it.id + '" data-entry="' + op.id + '" class="flex-1 py-1.5 px-2 rounded bg-red-600 text-white text-[11px] font-bold active:scale-95">-1 consommé</button>' +
-              '<button type="button" data-action="matchCloseOpened" data-id="' + it.id + '" data-entry="' + op.id + '" class="py-1.5 px-2.5 rounded bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold active:scale-95">Refermer</button>' +
-            '</div>' +
-          '</div>';
+        var op = it.openedEntries[k], remD = getDays(getEntryEffectiveLimit(it, op));
+        var limBadge = remD < 0 ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">Dépassé (' + Math.abs(remD) + ' j)</span>' : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">Reste ' + remD + ' j</span>';
+        openedListHtml += '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">' +
+          '<div class="flex items-center justify-between gap-1.5 flex-wrap"><span class="text-xs font-bold text-amber-950">#' + (k + 1) + ' • Entamé le ' + formatFrDate(op.openedDate) + '</span>' + limBadge + '</div>' +
+          renderKeepButtons("matchSetKeep", 'data-id="' + it.id + '"', 'data-entry="' + op.id + '"', op.keepDays) +
+          '<div class="flex items-center gap-1.5 pt-1">' +
+            '<button type="button" data-action="matchConsumeOpened" data-id="' + it.id + '" data-entry="' + op.id + '" class="flex-1 py-1.5 px-2 rounded bg-red-600 text-white text-[11px] font-bold active:scale-95">-1 consommé</button>' +
+            '<button type="button" data-action="matchCloseOpened" data-id="' + it.id + '" data-entry="' + op.id + '" class="py-1.5 px-2.5 rounded bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold active:scale-95">Refermer</button>' +
+          '</div></div>';
       }
       openedListHtml += '</div>';
     }
-
-    var openMoreBtn = closedCount > 0
-      ? '<button type="button" data-action="matchAddOpened" data-id="' + it.id + '" class="py-2 px-2.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95">+ Entamer 1 (' + closedCount + ' disp.)</button>'
-      : '<span class="py-2 px-2.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-semibold">Tout est entamé</span>';
-    var addPackBtn = isPack
-      ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack</button>'
-      : '';
-
-    html +=
-      '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">' +
-        '<div class="flex items-center justify-between gap-2 flex-wrap">' +
-          '<div class="flex items-center gap-1.5 flex-wrap">' +
-            '<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span>' +
-            '<span class="text-xs text-slate-700">' + it.dateType + ' : <strong>' + dt + '</strong></span>' +
-          '</div>' +
-          '<span class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">' + stockSummary + '</span>' +
-        '</div>' +
-        '<div class="flex items-center gap-1.5 flex-wrap">' +
-          openMoreBtn +
-          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="py-2 px-2.5 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">-1 stock</button>' +
-          '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+1 stock</button>' +
-          addPackBtn +
-        '</div>' +
-        openedListHtml +
-      '</div>';
+    var openMoreBtn = closedCount > 0 ? '<button type="button" data-action="matchAddOpened" data-id="' + it.id + '" class="py-2 px-2.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95">+ Entamer 1 (' + closedCount + ' disp.)</button>' : '<span class="py-2 px-2.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-semibold">Tout est entamé</span>';
+    var addPackBtn = isPack ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack</button>' : '';
+    html += '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">' +
+      '<div class="flex items-center justify-between gap-2 flex-wrap"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[11px] font-bold px-2 py-0.5 rounded-md ' + badge + '">' + label + '</span><span class="text-xs text-slate-700">' + it.dateType + ' : <strong>' + dt + '</strong></span></div><span class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">' + stockSummary + '</span></div>' +
+      '<div class="flex items-center gap-1.5 flex-wrap">' + openMoreBtn + '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="-1" class="py-2 px-2.5 rounded-lg bg-red-600 text-white text-xs font-bold shadow-sm active:scale-95">-1 stock</button><button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="1" class="py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold active:scale-95">+1 stock</button>' + addPackBtn + '</div>' +
+      openedListHtml + '</div>';
   }
   listEl.innerHTML = html;
 }
 
 function openNewLotFromMatch() {
   if (!matchedTemplate) return openNewProductFormFromApi(scannedCode);
-  editingItemId = null; formOpenedEntries = [];
-  formCategory = matchedTemplate.category || "autre";
-  productImg = matchedTemplate.image || "";
+  editingItemId = null; formOpenedEntries = []; formCategory = matchedTemplate.category || "autre"; productImg = matchedTemplate.image || "";
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
   if (productImg) { img.src = productImg; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   document.getElementById("formHeading").textContent = "Nouveau lot (nouvelle date)";
-  document.getElementById("productFetchStatus").textContent = "Article reconnu (" + scannedCode + ") — Saisissez la date";
-  document.getElementById("confirmName").value = matchedTemplate.name || "";
-  document.getElementById("confirmBrand").value = matchedTemplate.brand || "";
-  document.getElementById("confirmQty").value = 1;
-  document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
-  renderFormCategoryGrid();
-  updatePackPreview();
-  setDateType(matchedTemplate.dateType || "DLC");
-  setRelDate(7, 0, true);
+  document.getElementById("productFetchStatus").textContent = "Article reconnu (" + scannedCode + ")";
+  document.getElementById("confirmName").value = matchedTemplate.name || ""; document.getElementById("confirmBrand").value = matchedTemplate.brand || "";
+  document.getElementById("confirmQty").value = 1; document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
+  renderFormCategoryGrid(); updatePackPreview(); setDateType(matchedTemplate.dateType || "DLC"); setRelDate(7, 0, true);
   setTimeout(function() { document.getElementById("quickDay").focus(); }, 100);
 }
 
 function openNewProductFormFromApi(code) {
-  productImg = ""; formOpenedEntries = [];
-  formCategory = (currentCategory !== "all") ? currentCategory : "autre";
+  productImg = ""; formOpenedEntries = []; formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
-  var img = document.getElementById("confirmProductImg");
-  img.classList.add("hidden");
+  var img = document.getElementById("confirmProductImg"); img.classList.add("hidden");
   document.getElementById("formHeading").textContent = "Nouvel article";
   document.getElementById("productFetchStatus").textContent = "Recherche " + code + "...";
-  document.getElementById("confirmName").value = "Produit (" + code + ")";
-  document.getElementById("confirmBrand").value = "";
-  document.getElementById("confirmQty").value = 1;
-  document.getElementById("confirmPackSize").value = 1;
-  renderFormCategoryGrid();
-  updatePackPreview();
-  setDateType("DLC");
-  setRelDate(7, 0, true);
-
+  document.getElementById("confirmName").value = "Produit (" + code + ")"; document.getElementById("confirmBrand").value = "";
+  document.getElementById("confirmQty").value = 1; document.getElementById("confirmPackSize").value = 1;
+  renderFormCategoryGrid(); updatePackPreview(); setDateType("DLC"); setRelDate(7, 0, true);
   fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json")
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -603,69 +659,45 @@ function openNewProductFormFromApi(code) {
         document.getElementById("confirmName").value = data.product.product_name_fr || data.product.product_name || "Produit (" + code + ")";
         document.getElementById("confirmBrand").value = data.product.brands || "";
         document.getElementById("productFetchStatus").textContent = "Produit reconnu (" + code + ")";
-        formCategory = detectCategoryFromOff(data.product.categories_tags || []);
-        renderFormCategoryGrid();
+        formCategory = detectCategoryFromOff(data.product.categories_tags || []); renderFormCategoryGrid();
         var url = data.product.image_front_small_url || data.product.image_front_url || "";
         if (url) { productImg = url; img.src = url; img.classList.remove("hidden"); }
-      } else {
-        document.getElementById("productFetchStatus").textContent = "Code " + code + " inconnu";
-      }
-    })
-    .catch(function() {});
+      } else { document.getElementById("productFetchStatus").textContent = "Code " + code + " inconnu"; }
+    }).catch(function() {});
 }
 
 function openEditItem(id) {
   var target = null;
-  for (var i = 0; i < inventory.length; i++) {
-    if (inventory[i].id === id) { target = normalizeItem(inventory[i]); break; }
-  }
+  for (var i = 0; i < inventory.length; i++) { if (inventory[i].id === id) { target = normalizeItem(inventory[i]); break; } }
   if (!target) return;
-  editingItemId = target.id;
-  scannedCode = target.barcode || "";
-  productImg = target.image || "";
-  formCategory = target.category || "autre";
+  editingItemId = target.id; scannedCode = target.barcode || ""; productImg = target.image || ""; formCategory = target.category || "autre";
   formOpenedEntries = target.openedEntries.map(function(op) { return { id: op.id, openedDate: op.openedDate, keepDays: op.keepDays || 0 }; });
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
   if (productImg) { img.src = productImg; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
-  var pSize = Math.max(1, parseInt(target.packSize, 10) || 1);
-  var totalUnits = Math.max(1, parseInt(target.quantity, 10) || 1);
-  var packCount = (pSize > 1) ? Math.max(1, Math.ceil(totalUnits / pSize)) : totalUnits;
+  var pSize = Math.max(1, parseInt(target.packSize, 10) || 1), totalUnits = Math.max(1, parseInt(target.quantity, 10) || 1);
   document.getElementById("formHeading").textContent = "Modifier l'article";
   document.getElementById("productFetchStatus").textContent = scannedCode ? ("Code EAN : " + scannedCode) : "Article sans code-barres";
-  document.getElementById("confirmName").value = target.name || "";
-  document.getElementById("confirmBrand").value = target.brand || "";
-  document.getElementById("confirmQty").value = packCount;
+  document.getElementById("confirmName").value = target.name || ""; document.getElementById("confirmBrand").value = target.brand || "";
+  document.getElementById("confirmQty").value = (pSize > 1) ? Math.max(1, Math.ceil(totalUnits / pSize)) : totalUnits;
   document.getElementById("confirmPackSize").value = pSize;
-  renderFormCategoryGrid();
-  updatePackPreview();
-  setDateType(target.dateType || "DLC");
-  document.getElementById("confirmExpiry").value = target.expiryDate;
-  syncQuick(target.expiryDate, false);
+  renderFormCategoryGrid(); updatePackPreview(); setDateType(target.dateType || "DLC");
+  document.getElementById("confirmExpiry").value = target.expiryDate; syncQuick(target.expiryDate, false);
 }
 
 function setDateType(t) {
   dateType = t;
-  document.getElementById("btnTypeDLC").className = (t === "DLC")
-    ? "py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900"
-    : "py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600";
-  document.getElementById("btnTypeDLUO").className = (t === "DLUO")
-    ? "py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900"
-    : "py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600";
+  document.getElementById("btnTypeDLC").className = (t === "DLC") ? "py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900" : "py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600";
+  document.getElementById("btnTypeDLUO").className = (t === "DLUO") ? "py-2 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900" : "py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-600";
 }
 
 function setRelDate(days, months, clear) {
-  var d = new Date();
-  if (months) d.setMonth(d.getMonth() + months);
-  if (days) d.setDate(d.getDate() + days);
-  var iso = d.toISOString().split("T")[0];
-  document.getElementById("confirmExpiry").value = iso;
-  syncQuick(iso, clear);
+  var d = new Date(); if (months) d.setMonth(d.getMonth() + months); if (days) d.setDate(d.getDate() + days);
+  var iso = d.toISOString().split("T")[0]; document.getElementById("confirmExpiry").value = iso; syncQuick(iso, clear);
 }
 
 function syncQuick(iso, clear) {
-  if (!iso) return;
-  var p = iso.split("-");
+  if (!iso) return; var p = iso.split("-");
   document.getElementById("formattedPreview").textContent = p[2] + "/" + p[1] + "/" + p[0];
   document.getElementById("quickDay").value = clear ? "" : p[2];
   document.getElementById("quickMonth").value = clear ? "" : p[1];
@@ -675,60 +707,33 @@ function syncQuick(iso, clear) {
 function saveProduct() {
   var nameVal = document.getElementById("confirmName").value.trim();
   if (!nameVal) { document.getElementById("confirmName").focus(); return alert("Veuillez saisir le nom du produit."); }
-  var exp = document.getElementById("confirmExpiry").value;
-  if (!exp) return alert("Veuillez indiquer une date.");
+  var exp = document.getElementById("confirmExpiry").value; if (!exp) return alert("Veuillez indiquer une date.");
   var qtyVal = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var packVal = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
-  var totalUnits = qtyVal * packVal;
-  var cleanOpened = formOpenedEntries.slice(0, totalUnits);
+  var totalUnits = qtyVal * packVal, cleanOpened = formOpenedEntries.slice(0, totalUnits);
   var item = {
-    id: editingItemId ? editingItemId : Date.now().toString(),
-    barcode: scannedCode,
-    name: nameVal,
-    brand: document.getElementById("confirmBrand").value.trim(),
-    category: formCategory || "autre",
-    image: productImg,
-    dateType: dateType,
-    packSize: packVal,
-    unitMode: true,
-    quantity: totalUnits,
-    expiryDate: exp,
-    openedEntries: cleanOpened,
-    openedDate: cleanOpened.length > 0 ? cleanOpened[0].openedDate : ""
+    id: editingItemId ? editingItemId : Date.now().toString(), barcode: scannedCode, name: nameVal,
+    brand: document.getElementById("confirmBrand").value.trim(), category: formCategory || "autre",
+    image: productImg, dateType: dateType, packSize: packVal, unitMode: true, quantity: totalUnits,
+    expiryDate: exp, openedEntries: cleanOpened, openedDate: cleanOpened.length > 0 ? cleanOpened[0].openedDate : ""
   };
-  if (editingItemId) {
-    for (var i = 0; i < inventory.length; i++) {
-      if (inventory[i].id === editingItemId) { inventory[i] = item; break; }
-    }
-  } else {
-    inventory.push(item);
-  }
+  if (editingItemId) { for (var i = 0; i < inventory.length; i++) { if (inventory[i].id === editingItemId) { inventory[i] = item; break; } } }
+  else { inventory.push(item); }
   editingItemId = null; matchedTemplate = null; formOpenedEntries = [];
-  localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-  switchView("viewInventory");
-  renderInventory();
-  writeItem(item);
+  localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); switchView("viewInventory"); renderInventory(); writeItem(item);
 }
 
 function updateCardQty(id, delta) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === id) {
-      var it = normalizeItem(inventory[i]);
-      var snapshot = { name: it.name, barcode: it.barcode, category: it.category };
+      var it = normalizeItem(inventory[i]), snapshot = { name: it.name, barcode: it.barcode, category: it.category, brand: it.brand };
       var next = (it.quantity || 1) + delta;
       if (next <= 0) {
-        inventory.splice(i, 1);
-        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-        renderInventory();
-        deleteItem(id);
-        promptAddToShopping(snapshot);
+        inventory.splice(i, 1); localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); deleteItem(id); promptAddToShopping(snapshot);
       } else {
-        it.quantity = next;
-        it.unitMode = true;
+        it.quantity = next; it.unitMode = true;
         if (it.openedEntries.length > next) it.openedEntries = it.openedEntries.slice(0, next);
-        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
-        renderInventory();
-        writeItem(it);
+        localStorage.setItem(CACHE_KEY, JSON.stringify(inventory)); renderInventory(); writeItem(it);
       }
       break;
     }
@@ -736,37 +741,22 @@ function updateCardQty(id, delta) {
 }
 
 function renderInventory() {
-  renderCategoryRail();
-  updateShoppingBadge();
-  var container = document.getElementById("productList");
-  var q = document.getElementById("searchInput").value.toLowerCase().trim();
+  renderCategoryRail(); updateShoppingBadge();
+  var container = document.getElementById("productList"), q = document.getElementById("searchInput").value.toLowerCase().trim();
   var sorted = inventory.slice().map(normalizeItem).sort(function(a, b) {
-    var aUrgent = getItemEffectiveDays(a) <= 3;
-    var bUrgent = getItemEffectiveDays(b) <= 3;
-    var aOpen = a.openedEntries.length > 0;
-    var bOpen = b.openedEntries.length > 0;
-    var aPriority = (aUrgent || aOpen) ? 0 : 1;
-    var bPriority = (bUrgent || bOpen) ? 0 : 1;
-    if (aPriority !== bPriority) return aPriority - bPriority;
+    var aPrio = (getItemEffectiveDays(a) <= 3 || a.openedEntries.length > 0) ? 0 : 1;
+    var bPrio = (getItemEffectiveDays(b) <= 3 || b.openedEntries.length > 0) ? 0 : 1;
+    if (aPrio !== bPrio) return aPrio - bPrio;
     return getItemEffectiveDays(a) - getItemEffectiveDays(b);
   });
-
   var urgents = 0, openedUnitsTotal = 0;
-  for (var i = 0; i < sorted.length; i++) {
-    if (getItemEffectiveDays(sorted[i]) <= 3) urgents++;
-    openedUnitsTotal += sorted[i].openedEntries.length;
-  }
+  for (var i = 0; i < sorted.length; i++) { if (getItemEffectiveDays(sorted[i]) <= 3) urgents++; openedUnitsTotal += sorted[i].openedEntries.length; }
   var banner = document.getElementById("alertBanner");
-  var invVisible = !document.getElementById("viewInventory").classList.contains("hidden");
-  if (invVisible && (urgents > 0 || openedUnitsTotal > 0)) {
+  if (!document.getElementById("viewInventory").classList.contains("hidden") && (urgents > 0 || openedUnitsTotal > 0)) {
     banner.classList.remove("hidden");
-    var parts = [];
-    if (urgents > 0) parts.push(urgents + " urgent(s) ≤ 3j");
-    if (openedUnitsTotal > 0) parts.push(openedUnitsTotal + " entamé(s)");
+    var parts = []; if (urgents > 0) parts.push(urgents + " urgent(s) ≤ 3j"); if (openedUnitsTotal > 0) parts.push(openedUnitsTotal + " entamé(s)");
     document.getElementById("alertBannerText").textContent = "À consommer : " + parts.join(" • ");
-  } else {
-    banner.classList.add("hidden");
-  }
+  } else { banner.classList.add("hidden"); }
 
   var filtered = sorted.filter(function(item) {
     var effD = getItemEffectiveDays(item);
@@ -779,84 +769,32 @@ function renderInventory() {
     return true;
   });
 
-  if (filtered.length === 0) {
-    container.innerHTML = '<div class="text-center py-10 text-slate-500 text-xs">Aucun article dans cette catégorie.</div>';
-    return;
-  }
-
+  if (filtered.length === 0) { container.innerHTML = '<div class="text-center py-10 text-slate-500 text-xs">Aucun article dans cette catégorie.</div>'; return; }
   var html = "";
   for (var j = 0; j < filtered.length; j++) {
-    var it = filtered[j];
-    var d = getDays(it.expiryDate);
-    var dt = formatFrDate(it.expiryDate);
-    var badge = "bg-emerald-100 text-emerald-800";
-    var label = "Dans " + d + " j";
+    var it = filtered[j], d = getDays(it.expiryDate), dt = formatFrDate(it.expiryDate);
+    var badge = "bg-emerald-100 text-emerald-800", label = "Dans " + d + " j";
     if (d < 0) { badge = "bg-red-900 text-white"; label = "Périmé (" + Math.abs(d) + "j)"; }
     else if (d === 0) { badge = "bg-red-600 text-white"; label = "Aujourd'hui"; }
     else if (d <= 3) { badge = "bg-red-100 text-red-800"; }
     else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
-
     var catObj = getCategoryObj(it.category);
-    var imgTag = it.image
-      ? '<img src="' + it.image + '" class="w-10 h-10 rounded-xl object-contain bg-slate-50 border shrink-0" />'
-      : '<div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-base shrink-0">' + catObj.icon + '</div>';
-    var isPack = (it.packSize && it.packSize > 1);
-    var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
-    var packBadge = isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '';
-    var catPill = '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">' + catObj.icon + ' ' + catObj.label + '</span>';
-
+    var imgTag = it.image ? '<img src="' + it.image + '" class="w-10 h-10 rounded-xl object-contain bg-slate-50 border shrink-0" />' : '<div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-base shrink-0">' + catObj.icon + '</div>';
+    var isPack = (it.packSize && it.packSize > 1), packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
     var openedBadges = "";
     for (var k = 0; k < it.openedEntries.length; k++) {
-      var op = it.openedEntries[k];
-      var prefix = it.openedEntries.length > 1 ? ("#" + (k + 1) + " ") : "";
-      var keepInfo = "";
-      if (op.keepDays && op.keepDays > 0) {
-        var limD = getDays(getEntryEffectiveLimit(it, op));
-        keepInfo = limD < 0 ? (" • dépassé (" + Math.abs(limD) + "j)") : (" • garde " + limD + "j");
-      }
-      openedBadges += '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">' +
-        prefix + 'Entamé ' + formatFrDate(op.openedDate).slice(0, 5) + keepInfo + '</span>';
+      var op = it.openedEntries[k], prefix = it.openedEntries.length > 1 ? ("#" + (k + 1) + " ") : "", keepInfo = "";
+      if (op.keepDays && op.keepDays > 0) { var limD = getDays(getEntryEffectiveLimit(it, op)); keepInfo = limD < 0 ? (" • dépassé (" + Math.abs(limD) + "j)") : (" • garde " + limD + "j"); }
+      openedBadges += '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">' + prefix + 'Entamé ' + formatFrDate(op.openedDate).slice(0, 5) + keepInfo + '</span>';
     }
-
-    var cardStyle = it.openedEntries.length > 0
-      ? 'bg-amber-50/50 p-2.5 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2'
-      : 'bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
-
+    var cardStyle = it.openedEntries.length > 0 ? 'bg-amber-50/50 p-2.5 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2' : 'bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
     var controlsHtml = isPack
-      ? '<div class="flex flex-col items-end gap-1 shrink-0">' +
-          '<div class="flex items-center gap-0.5">' +
-            '<span class="text-[9px] text-slate-500 mr-0.5">U</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button>' +
-            '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button>' +
-          '</div>' +
-          '<div class="flex items-center gap-0.5">' +
-            '<span class="text-[9px] text-emerald-700 mr-0.5">P</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button>' +
-            '<span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span>' +
-            '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button>' +
-          '</div>' +
-        '</div>'
-      : '<div class="flex items-center gap-1 shrink-0">' +
-          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">-</button>' +
-          '<span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span>' +
-          '<button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">+</button>' +
-        '</div>';
-
-    html += '<div class="' + cardStyle + '">' +
-      '<div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer active:opacity-70">' +
-        imgTag +
-        '<div class="min-w-0 flex-1">' +
-          '<div class="font-bold text-xs sm:text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
-          '<div class="flex items-center gap-1 mt-0.5 flex-wrap">' + catPill + packBadge + '</div>' +
-          '<div class="flex items-center gap-1 mt-1 flex-wrap">' + openedBadges +
-            '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span>' +
-            '<span class="text-[10px] text-slate-600">' + dt + '</span>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      controlsHtml +
-    '</div>';
+      ? '<div class="flex flex-col items-end gap-1 shrink-0"><div class="flex items-center gap-0.5"><span class="text-[9px] text-slate-500 mr-0.5">U</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button></div><div class="flex items-center gap-0.5"><span class="text-[9px] text-emerald-700 mr-0.5">P</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button></div></div>'
+      : '<div class="flex items-center gap-1 shrink-0"><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">+</button></div>';
+    html += '<div class="' + cardStyle + '"><div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer active:opacity-70">' + imgTag +
+      '<div class="min-w-0 flex-1"><div class="font-bold text-xs sm:text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
+      '<div class="flex items-center gap-1 mt-0.5 flex-wrap"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">' + catObj.icon + ' ' + catObj.label + '</span>' + (isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '') + '</div>' +
+      '<div class="flex items-center gap-1 mt-1 flex-wrap">' + openedBadges + '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span><span class="text-[10px] text-slate-600">' + dt + '</span></div></div></div>' + controlsHtml + '</div>';
   }
   container.innerHTML = html;
 }
@@ -882,19 +820,81 @@ document.addEventListener("click", function(e) {
   else if (act === "newLotFromMatch") openNewLotFromMatch();
   else if (act === "selectCategory") { currentCategory = btn.getAttribute("data-val") || "all"; renderInventory(); }
   else if (act === "setFormCategory") { formCategory = btn.getAttribute("data-val") || "autre"; renderFormCategoryGrid(); }
+  else if (act === "toggleIdeaIng") {
+    var ingName = btn.getAttribute("data-val");
+    var pos = selectedIdeaIngredients.indexOf(ingName);
+    if (pos === -1) selectedIdeaIngredients.push(ingName);
+    else selectedIdeaIngredients.splice(pos, 1);
+    renderIdeasView();
+  }
+  else if (act === "selectUrgentIdeas") {
+    selectedIdeaIngredients = [];
+    for (var u = 0; u < inventory.length; u++) {
+      var uit = normalizeItem(inventory[u]);
+      if ((uit.openedEntries.length > 0 || getItemEffectiveDays(uit) <= 3) && selectedIdeaIngredients.indexOf(uit.name) === -1) {
+        selectedIdeaIngredients.push(uit.name);
+      }
+    }
+    renderIdeasView();
+  }
+  else if (act === "clearIdeasSelection") { selectedIdeaIngredients = []; renderIdeasView(); }
+  else if (act === "generateIdeas") generateRecipeIdeas();
+  else if (act === "detailIdea") {
+    var rIdx = parseInt(btn.getAttribute("data-idx"), 10);
+    if (generatedIdeas[rIdx]) detailRecipeObject(generatedIdeas[rIdx], renderIdeasResults);
+  }
+  else if (act === "saveIdea") {
+    var sIdx = parseInt(btn.getAttribute("data-idx"), 10);
+    if (generatedIdeas[sIdx]) { saveRecipeToCarnet(generatedIdeas[sIdx]); alert("Enregistré dans vos recettes sauvegardées !"); }
+  }
+  else if (act === "ideaMissingToShop") {
+    var mIdx = parseInt(btn.getAttribute("data-idx"), 10);
+    if (generatedIdeas[mIdx]) {
+      generatedIdeas[mIdx].missing.forEach(function(m) { addToShoppingList(m, "", "autre", ""); });
+      alert("Ingrédients manquants ajoutés à la liste de courses !");
+    }
+  }
+  else if (act === "detailSavedRec") {
+    var rid = btn.getAttribute("data-id");
+    for (var r = 0; r < savedRecipes.length; r++) {
+      if (savedRecipes[r].id === rid) {
+        (function(recObj) {
+          detailRecipeObject(recObj, function() {
+            localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
+            renderSavedRecipes();
+            writeSavedRecipe(recObj);
+          });
+        })(savedRecipes[r]);
+        break;
+      }
+    }
+  }
+  else if (act === "savedMissingToShop") {
+    var mrid = btn.getAttribute("data-id");
+    for (var mr = 0; mr < savedRecipes.length; mr++) {
+      if (savedRecipes[mr].id === mrid && Array.isArray(savedRecipes[mr].missing)) {
+        savedRecipes[mr].missing.forEach(function(m) { addToShoppingList(m, "", "autre", ""); });
+        alert("Ingrédients manquants ajoutés à la liste de courses !");
+        break;
+      }
+    }
+  }
+  else if (act === "deleteSavedRec") {
+    var drid = btn.getAttribute("data-id");
+    savedRecipes = savedRecipes.filter(function(x) { return x.id !== drid; });
+    localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
+    renderSavedRecipes();
+    deleteSavedRecipe(drid);
+  }
   else if (act === "addManualShopping") {
     var inpShop = document.getElementById("shoppingManualInput");
-    if (inpShop && inpShop.value.trim()) {
-      addToShoppingList(inpShop.value.trim(), "", "autre");
-      inpShop.value = "";
-    }
+    if (inpShop && inpShop.value.trim()) { addToShoppingList(inpShop.value.trim(), "", "autre", ""); inpShop.value = ""; }
   }
   else if (act === "copyShoppingList") copyShoppingListText();
   else if (act === "clearCheckedShopping") {
     var toDel = shoppingList.filter(function(x) { return x.checked; });
     shoppingList = shoppingList.filter(function(x) { return !x.checked; });
-    localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
-    renderShoppingList();
+    localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList)); renderShoppingList();
     for (var d = 0; d < toDel.length; d++) deleteShoppingItem(toDel[d].id);
   }
   else if (act === "toggleShopCheck") {
@@ -902,19 +902,14 @@ document.addEventListener("click", function(e) {
     for (var s = 0; s < shoppingList.length; s++) {
       if (shoppingList[s].id === sid) {
         shoppingList[s].checked = !shoppingList[s].checked;
-        localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
-        renderShoppingList();
-        writeShoppingItem(shoppingList[s]);
-        break;
+        localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList)); renderShoppingList(); writeShoppingItem(shoppingList[s]); break;
       }
     }
   }
   else if (act === "deleteShop") {
     var did = btn.getAttribute("data-id");
     shoppingList = shoppingList.filter(function(x) { return x.id !== did; });
-    localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
-    renderShoppingList();
-    deleteShoppingItem(did);
+    localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList)); renderShoppingList(); deleteShoppingItem(did);
   }
   else if (act === "matchAddOpened") { addOpenedUnitToItem(btn.getAttribute("data-id")); refreshExistingMatchView(); }
   else if (act === "matchSetKeep") { setOpenedEntryKeep(btn.getAttribute("data-id"), btn.getAttribute("data-entry"), parseInt(btn.getAttribute("data-keep"), 10)); refreshExistingMatchView(); }
@@ -923,7 +918,7 @@ document.addEventListener("click", function(e) {
   else if (act === "matchQty") { updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10)); refreshExistingMatchView(); }
   else if (act === "formAddOpened") {
     var total = getFormTotalUnits();
-    if (formOpenedEntries.length >= total) return alert("Toutes les unités en stock (" + total + ") sont déjà entamées. Augmentez d'abord le stock.");
+    if (formOpenedEntries.length >= total) return alert("Toutes les unités en stock (" + total + ") sont déjà entamées.");
     formOpenedEntries.push({ id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000), openedDate: getTodayIso(), keepDays: 0 });
     renderFormOpenedList();
   }
@@ -959,10 +954,7 @@ document.addEventListener("click", function(e) {
 document.addEventListener("change", function(e) {
   if (e.target && e.target.hasAttribute("data-form-op-date")) {
     var idx = parseInt(e.target.getAttribute("data-form-op-date"), 10);
-    if (formOpenedEntries[idx] && e.target.value) {
-      formOpenedEntries[idx].openedDate = e.target.value;
-      renderFormOpenedList();
-    }
+    if (formOpenedEntries[idx] && e.target.value) { formOpenedEntries[idx].openedDate = e.target.value; renderFormOpenedList(); }
   }
 });
 
