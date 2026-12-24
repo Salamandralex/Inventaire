@@ -1,8 +1,9 @@
 var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var DB_URL_STORAGE_KEY = "grocery_firebase_url_v20";
-var CACHE_KEY = "grocery_inventory_v20";
-var SHOPPING_CACHE_KEY = "grocery_shopping_v20";
-var DRIVES_KEY = "grocery_enabled_drives_v20";
+var DB_URL_STORAGE_KEY = "grocery_firebase_url_v21";
+var CACHE_KEY = "grocery_inventory_v21";
+var SHOPPING_CACHE_KEY = "grocery_shopping_v21";
+var RECIPES_CACHE_KEY = "grocery_recipes_v21";
+var DRIVES_KEY = "grocery_enabled_drives_v21";
 var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
 
 var DRIVES = [
@@ -38,9 +39,12 @@ var CATEGORIES = [
   { id: "autre",       label: "À classer",   icon: "📦" }
 ];
 
-var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || localStorage.getItem("grocery_firebase_url_v17") || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
+var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || localStorage.getItem("grocery_firebase_url_v20") || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 var inventory = [];
 var shoppingList = [];
+var savedRecipes = [];
+var generatedIdeas = [];
+var selectedIdeaIngredients = [];
 var enabledDrives = ["carrefour"];
 var currentFilter = "all";
 var currentCategory = "all";
@@ -57,8 +61,9 @@ var isWriting = false;
 
 try { inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); } catch (e) { inventory = []; }
 try { shoppingList = JSON.parse(localStorage.getItem(SHOPPING_CACHE_KEY) || "[]"); } catch (e) { shoppingList = []; }
+try { savedRecipes = JSON.parse(localStorage.getItem(RECIPES_CACHE_KEY) || "[]"); } catch (e) { savedRecipes = []; }
 try {
-  var savedDrives = JSON.parse(localStorage.getItem(DRIVES_KEY) || "null");
+  var savedDrives = JSON.parse(localStorage.getItem(DRIVES_KEY) || localStorage.getItem("grocery_enabled_drives_v20") || "null");
   if (Array.isArray(savedDrives) && savedDrives.length > 0) enabledDrives = savedDrives;
 } catch (e) {}
 
@@ -171,31 +176,34 @@ function syncFirebase(manual) {
   var t = Date.now();
   Promise.all([
     fetch(FIREBASE_URL + "/inventaire.json?t=" + t).then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }),
-    fetch(FIREBASE_URL + "/courses.json?t=" + t).then(function(r) { if (!r.ok) return null; return r.json(); })
+    fetch(FIREBASE_URL + "/courses.json?t=" + t).then(function(r) { if (!r.ok) return null; return r.json(); }),
+    fetch(FIREBASE_URL + "/recettes.json?t=" + t).then(function(r) { if (!r.ok) return null; return r.json(); })
   ])
     .then(function(results) {
       var invData = results[0];
       var shopData = results[1];
+      var recData = results[2];
+
       var list = [];
-      if (invData) {
-        for (var k in invData) {
-          if (invData[k]) list.push(normalizeItem(invData[k]));
-        }
-      }
+      if (invData) { for (var k in invData) { if (invData[k]) list.push(normalizeItem(invData[k])); } }
       inventory = list;
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
 
       var sList = [];
-      if (shopData) {
-        for (var sk in shopData) {
-          if (shopData[sk]) sList.push(shopData[sk]);
-        }
-      }
+      if (shopData) { for (var sk in shopData) { if (shopData[sk]) sList.push(shopData[sk]); } }
       shoppingList = sList;
       localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
 
+      var rList = [];
+      if (recData) { for (var rk in recData) { if (recData[rk]) rList.push(recData[rk]); } }
+      savedRecipes = rList;
+      localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
+
       if (typeof renderInventory === "function") renderInventory();
       if (typeof renderShoppingList === "function") renderShoppingList();
+      if (typeof renderIdeasView === "function" && !document.getElementById("viewIdeas").classList.contains("hidden")) {
+        renderIdeasView();
+      }
       if (typeof refreshExistingMatchView === "function" && !document.getElementById("viewExistingMatch").classList.contains("hidden")) {
         refreshExistingMatchView();
       }
@@ -213,14 +221,9 @@ function writeItem(item) {
   isWriting = true;
   setStatus("wait", "Envoi...");
   fetch(FIREBASE_URL + "/inventaire/" + item.id + ".json", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(item)
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item)
   })
-    .then(function(res) {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      setStatus("ok", "Sauvegardé");
-    })
+    .then(function(res) { if (!res.ok) throw new Error("HTTP " + res.status); setStatus("ok", "Sauvegardé"); })
     .catch(function(err) { setStatus("err", "Échec : " + err.message); })
     .finally(function() { isWriting = false; });
 }
@@ -235,31 +238,57 @@ function deleteItem(id) {
 
 function writeShoppingItem(item) {
   isWriting = true;
-  setStatus("wait", "Envoi...");
   fetch(FIREBASE_URL + "/courses/" + item.id + ".json", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(item)
-  })
-    .then(function() { setStatus("ok", "Sauvegardé"); })
-    .catch(function(err) { setStatus("err", "Échec : " + err.message); })
-    .finally(function() { isWriting = false; });
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item)
+  }).finally(function() { isWriting = false; });
 }
 
 function deleteShoppingItem(id) {
   isWriting = true;
   fetch(FIREBASE_URL + "/courses/" + id + ".json", { method: "DELETE" })
-    .then(function() { setStatus("ok", "Supprimé"); })
-    .catch(function(err) { setStatus("err", "Erreur : " + err.message); })
+    .finally(function() { isWriting = false; });
+}
+
+function writeSavedRecipe(rec) {
+  isWriting = true;
+  fetch(FIREBASE_URL + "/recettes/" + rec.id + ".json", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rec)
+  }).finally(function() { isWriting = false; });
+}
+
+function deleteSavedRecipe(id) {
+  isWriting = true;
+  fetch(FIREBASE_URL + "/recettes/" + id + ".json", { method: "DELETE" })
     .finally(function() { isWriting = false; });
 }
 
 function findMatchesByBarcode(code) {
   var clean = String(code || "").trim();
   if (!clean) return [];
-  return inventory.filter(function(it) {
-    return String(it.barcode || "").trim() === clean;
-  }).sort(function(a, b) {
-    return a.expiryDate.localeCompare(b.expiryDate);
-  });
+  return inventory.filter(function(it) { return String(it.barcode || "").trim() === clean; })
+    .sort(function(a, b) { return a.expiryDate.localeCompare(b.expiryDate); });
+}
+
+function callGeminiApi(promptText) {
+  var apiKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+  if (!apiKey) {
+    return Promise.reject(new Error("Aucune clé API Gemini configurée. Allez dans Paramètres pour l'ajouter."));
+  }
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + encodeURIComponent(apiKey);
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: promptText }] }],
+      generationConfig: { temperature: 0.7 }
+    })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.error) throw new Error(data.error.message || "Erreur API Gemini");
+      var text = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts[0]
+        ? data.candidates[0].content.parts[0].text : "";
+      if (!text) throw new Error("Réponse vide de l'IA.");
+      return text;
+    });
 }
