@@ -6,9 +6,23 @@ function stopCamera() {
   }
 }
 
+function updateTabStyles(activeTab) {
+  var tabs = {
+    inventory: document.getElementById("tabBtnInventory"),
+    ideas: document.getElementById("tabBtnIdeas"),
+    shopping: document.getElementById("tabBtnShopping")
+  };
+  for (var k in tabs) {
+    if (!tabs[k]) continue;
+    tabs[k].className = (k === activeTab)
+      ? "py-2 flex items-center justify-center gap-1 border-b-2 border-white text-white"
+      : "py-2 flex items-center justify-center gap-1 border-b-2 border-transparent text-emerald-200";
+  }
+}
+
 function switchView(id) {
   stopCamera();
-  var views = ["viewInventory", "viewScanBarcode", "viewExistingMatch", "viewConfirm", "viewSettings"];
+  var views = ["viewInventory", "viewIdeas", "viewShopping", "viewScanBarcode", "viewExistingMatch", "viewConfirm", "viewSettings"];
   for (var i = 0; i < views.length; i++) {
     var el = document.getElementById(views[i]);
     if (el) el.classList.add("hidden");
@@ -16,6 +30,176 @@ function switchView(id) {
   var target = document.getElementById(id);
   if (target) target.classList.remove("hidden");
   document.getElementById("fabGroup").style.display = (id === "viewInventory") ? "flex" : "none";
+
+  var banner = document.getElementById("alertBanner");
+  if (banner && id !== "viewInventory") banner.classList.add("hidden");
+
+  if (id === "viewInventory") updateTabStyles("inventory");
+  else if (id === "viewIdeas") updateTabStyles("ideas");
+  else if (id === "viewShopping") { updateTabStyles("shopping"); renderShoppingList(); }
+}
+
+function updateShoppingBadge() {
+  var badge = document.getElementById("shoppingCountBadge");
+  if (!badge) return;
+  var pending = shoppingList.filter(function(x) { return !x.checked; }).length;
+  if (pending > 0) {
+    badge.textContent = pending;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+function promptAddToShopping(item) {
+  if (!item || !item.name) return;
+  if (confirm("Vous avez terminé \"" + item.name + "\".\nL'ajouter à la liste de courses ?")) {
+    addToShoppingList(item.name, item.barcode || "", item.category || "autre");
+  }
+}
+
+function addToShoppingList(name, barcode, category) {
+  var cleanName = String(name || "").trim();
+  if (!cleanName) return;
+  var newItem = {
+    id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
+    name: cleanName,
+    barcode: barcode || "",
+    category: category || "autre",
+    checked: false
+  };
+  shoppingList.push(newItem);
+  localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+  renderShoppingList();
+  writeShoppingItem(newItem);
+}
+
+function renderShoppingList() {
+  updateShoppingBadge();
+  var container = document.getElementById("shoppingListContainer");
+  if (!container) return;
+
+  if (shoppingList.length === 0) {
+    container.innerHTML = '<div class="text-center py-10 text-slate-500 text-xs bg-white rounded-2xl border border-slate-200">Votre liste de courses est vide.</div>';
+    return;
+  }
+
+  var sorted = shoppingList.slice().sort(function(a, b) {
+    if (!!a.checked !== !!b.checked) return a.checked ? 1 : -1;
+    return (a.category || "autre").localeCompare(b.category || "autre");
+  });
+
+  var activeDrives = DRIVES.filter(function(d) { return enabledDrives.indexOf(d.id) !== -1; });
+  var html = "";
+  for (var i = 0; i < sorted.length; i++) {
+    var it = sorted[i];
+    var catObj = getCategoryObj(it.category || "autre");
+    var queryTerm = it.barcode ? it.barcode : it.name;
+
+    var driveBtns = "";
+    for (var d = 0; d < activeDrives.length; d++) {
+      var dr = activeDrives[d];
+      driveBtns += '<a href="' + dr.url(queryTerm) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold active:scale-95">🛒 ' + dr.label + '</a>';
+    }
+
+    html +=
+      '<div class="p-3 rounded-2xl border ' + (it.checked ? 'bg-slate-50 border-slate-200 opacity-60' : 'bg-white border-slate-200 shadow-sm') + ' space-y-2">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">' +
+            '<input type="checkbox" data-action="toggleShopCheck" data-id="' + it.id + '" ' + (it.checked ? 'checked' : '') + ' class="w-4 h-4 accent-emerald-700 shrink-0" />' +
+            '<span class="text-sm font-bold truncate ' + (it.checked ? 'line-through text-slate-500' : 'text-slate-900') + '">' + it.name + '</span>' +
+          '</label>' +
+          '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">' + catObj.icon + '</span>' +
+          '<button type="button" data-action="deleteShop" data-id="' + it.id + '" class="text-slate-400 hover:text-red-600 px-1.5 text-sm font-bold">×</button>' +
+        '</div>' +
+        (driveBtns ? '<div class="flex items-center gap-1.5 flex-wrap pl-6">' + driveBtns + '</div>' : '') +
+      '</div>';
+  }
+  container.innerHTML = html;
+}
+
+function copyShoppingListText() {
+  var pending = shoppingList.filter(function(it) { return !it.checked; });
+  if (pending.length === 0) return alert("Aucun article à copier.");
+
+  var byCat = {};
+  for (var i = 0; i < pending.length; i++) {
+    var cid = pending[i].category || "autre";
+    if (!byCat[cid]) byCat[cid] = [];
+    byCat[cid].push(pending[i].name);
+  }
+
+  var lines = ["🛒 Liste de courses :"];
+  for (var k = 0; k < CATEGORIES.length; k++) {
+    var c = CATEGORIES[k];
+    if (byCat[c.id]) {
+      lines.push("\n" + c.icon + " " + c.label);
+      for (var j = 0; j < byCat[c.id].length; j++) {
+        lines.push("• " + byCat[c.id][j]);
+      }
+    }
+  }
+
+  var text = lines.join("\n");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      alert("Liste copiée ! Prête à coller dans WhatsApp ou Jowzy.");
+    }).catch(function() { prompt("Copiez cette liste :", text); });
+  } else {
+    prompt("Copiez cette liste :", text);
+  }
+}
+
+function renderSettingsDrives() {
+  var list = document.getElementById("settingsDrivesList");
+  if (!list) return;
+  var html = "";
+  for (var i = 0; i < DRIVES.length; i++) {
+    var dr = DRIVES[i];
+    var checked = enabledDrives.indexOf(dr.id) !== -1;
+    html += '<label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">' +
+      '<input type="checkbox" class="drive-checkbox w-4 h-4 accent-emerald-700" value="' + dr.id + '" ' + (checked ? 'checked' : '') + ' />' +
+      '<span>' + dr.label + '</span>' +
+    '</label>';
+  }
+  list.innerHTML = html;
+}
+
+function openSettingsView() {
+  switchView("viewSettings");
+  document.getElementById("settingDbUrl").value = FIREBASE_URL;
+  document.getElementById("settingGeminiKey").value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+  renderSettingsDrives();
+}
+
+function saveSettingsUrl() {
+  var raw = document.getElementById("settingDbUrl").value.trim().replace(/\/+$/, "");
+  if (!raw || raw.indexOf("https://") !== 0) {
+    return alert("Veuillez saisir une URL valide commençant par https://");
+  }
+  var cbs = document.querySelectorAll(".drive-checkbox");
+  var chosen = [];
+  for (var i = 0; i < cbs.length; i++) {
+    if (cbs[i].checked) chosen.push(cbs[i].value);
+  }
+  enabledDrives = chosen;
+  localStorage.setItem(DRIVES_KEY, JSON.stringify(enabledDrives));
+
+  var gKey = document.getElementById("settingGeminiKey").value.trim();
+  if (gKey) localStorage.setItem(GEMINI_KEY_STORAGE, gKey);
+  else localStorage.removeItem(GEMINI_KEY_STORAGE);
+
+  FIREBASE_URL = raw;
+  localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
+  switchView("viewInventory");
+  renderInventory();
+  renderShoppingList();
+  syncFirebase(true);
+}
+
+function resetSettingsUrl() {
+  document.getElementById("settingDbUrl").value = DEFAULT_FIREBASE_URL;
+  saveSettingsUrl();
 }
 
 function renderFormCategoryGrid() {
@@ -28,8 +212,7 @@ function renderFormCategoryGrid() {
     var cls = active
       ? "px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 border-emerald-700 bg-emerald-50 text-emerald-900"
       : "px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700";
-    html += '<button type="button" data-action="setFormCategory" data-val="' + c.id + '" class="' + cls + '">' +
-      c.icon + ' ' + c.label + '</button>';
+    html += '<button type="button" data-action="setFormCategory" data-val="' + c.id + '" class="' + cls + '">' + c.icon + ' ' + c.label + '</button>';
   }
   grid.innerHTML = html;
 }
@@ -80,30 +263,6 @@ function renderCategoryRail() {
   }
 }
 
-function openSettingsView() {
-  switchView("viewSettings");
-  document.getElementById("settingDbUrl").value = FIREBASE_URL;
-}
-
-function saveSettingsUrl() {
-  var raw = document.getElementById("settingDbUrl").value.trim().replace(/\/+$/, "");
-  if (!raw || raw.indexOf("https://") !== 0) {
-    return alert("Veuillez saisir une URL valide commençant par https://");
-  }
-  FIREBASE_URL = raw;
-  localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
-  inventory = [];
-  localStorage.removeItem(CACHE_KEY);
-  switchView("viewInventory");
-  renderInventory();
-  syncFirebase(true);
-}
-
-function resetSettingsUrl() {
-  document.getElementById("settingDbUrl").value = DEFAULT_FIREBASE_URL;
-  saveSettingsUrl();
-}
-
 function getFormTotalUnits() {
   var packs = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var perPack = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
@@ -121,28 +280,21 @@ function updatePackPreview() {
   if (lblPack) lblPack.textContent = "Unités / pack";
 
   var total = packs * perPack;
-  if (perPack > 1) {
-    preview.textContent = "Total : " + total + " unités (" + packs + " pack" + (packs > 1 ? "s" : "") + " de " + perPack + ")";
-  } else {
-    preview.textContent = "Total : " + total + (total > 1 ? " unités" : " unité");
-  }
-  if (formOpenedEntries.length > total) {
-    formOpenedEntries = formOpenedEntries.slice(0, total);
-  }
+  preview.textContent = (perPack > 1)
+    ? ("Total : " + total + " unités (" + packs + " pack" + (packs > 1 ? "s" : "") + " de " + perPack + ")")
+    : ("Total : " + total + (total > 1 ? " unités" : " unité"));
+
+  if (formOpenedEntries.length > total) formOpenedEntries = formOpenedEntries.slice(0, total);
   renderFormOpenedList();
 }
 
 function renderKeepButtons(actionName, idAttr, idxAttr, currentKeep) {
   var presets = [
-    { days: 3, label: "3 j" },
-    { days: 5, label: "5 j" },
-    { days: 7, label: "1 sem" },
-    { days: 14, label: "2 sem" },
-    { days: 30, label: "1 mois" },
-    { days: 0, label: "Illimité" }
+    { days: 3, label: "3 j" }, { days: 5, label: "5 j" },
+    { days: 7, label: "1 sem" }, { days: 14, label: "2 sem" },
+    { days: 30, label: "1 mois" }, { days: 0, label: "Illimité" }
   ];
-  var html = '<div class="flex items-center gap-1 flex-wrap pt-1">' +
-    '<span class="text-[10px] text-amber-900 font-semibold mr-0.5">Garde :</span>';
+  var html = '<div class="flex items-center gap-1 flex-wrap pt-1"><span class="text-[10px] text-amber-900 font-semibold mr-0.5">Garde :</span>';
   for (var i = 0; i < presets.length; i++) {
     var p = presets[i];
     var active = (Number(currentKeep || 0) === p.days);
@@ -151,8 +303,7 @@ function renderKeepButtons(actionName, idAttr, idxAttr, currentKeep) {
       : "px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 text-[10px] font-semibold";
     html += '<button type="button" data-action="' + actionName + '" ' + idAttr + ' ' + idxAttr + ' data-keep="' + p.days + '" class="' + cls + '">' + p.label + '</button>';
   }
-  html += '</div>';
-  return html;
+  return html + '</div>';
 }
 
 function renderFormOpenedList() {
@@ -167,18 +318,11 @@ function renderFormOpenedList() {
     ? (count + " entamé(s) • " + closedCount + " fermé(s) sur " + total)
     : ("Aucune unité entamée (" + total + " fermé(s))");
 
-  if (count === 0) {
-    listEl.innerHTML = "";
-    return;
-  }
-
+  if (count === 0) { listEl.innerHTML = ""; return; }
   var html = "";
   for (var i = 0; i < count; i++) {
     var op = formOpenedEntries[i];
-    var keepText = op.keepDays > 0
-      ? ("Jusqu'au " + formatFrDate(addDaysToIso(op.openedDate, op.keepDays)))
-      : "Sans limite après ouverture";
-
+    var keepText = op.keepDays > 0 ? ("Jusqu'au " + formatFrDate(addDaysToIso(op.openedDate, op.keepDays))) : "Sans limite après ouverture";
     html +=
       '<div class="p-2.5 rounded-lg bg-white border border-amber-300 space-y-1.5">' +
         '<div class="flex items-center justify-between gap-2">' +
@@ -199,14 +343,8 @@ function addOpenedUnitToItem(itemId) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === itemId) {
       var it = normalizeItem(inventory[i]);
-      if (it.openedEntries.length >= it.quantity) {
-        return alert("Toutes les unités en stock sont déjà entamées.");
-      }
-      it.openedEntries.push({
-        id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
-        openedDate: getTodayIso(),
-        keepDays: 0
-      });
+      if (it.openedEntries.length >= it.quantity) return alert("Toutes les unités en stock sont déjà entamées.");
+      it.openedEntries.push({ id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000), openedDate: getTodayIso(), keepDays: 0 });
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
       renderInventory();
       writeItem(it);
@@ -220,10 +358,7 @@ function setOpenedEntryKeep(itemId, entryId, keepDays) {
     if (inventory[i].id === itemId) {
       var it = normalizeItem(inventory[i]);
       for (var j = 0; j < it.openedEntries.length; j++) {
-        if (it.openedEntries[j].id === entryId) {
-          it.openedEntries[j].keepDays = keepDays;
-          break;
-        }
+        if (it.openedEntries[j].id === entryId) { it.openedEntries[j].keepDays = keepDays; break; }
       }
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
       renderInventory();
@@ -250,6 +385,7 @@ function consumeOpenedEntry(itemId, entryId) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === itemId) {
       var it = normalizeItem(inventory[i]);
+      var snapshot = { name: it.name, barcode: it.barcode, category: it.category };
       it.openedEntries = it.openedEntries.filter(function(op) { return op.id !== entryId; });
       var next = (it.quantity || 1) - 1;
       if (next <= 0) {
@@ -257,6 +393,7 @@ function consumeOpenedEntry(itemId, entryId) {
         localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
         renderInventory();
         deleteItem(itemId);
+        promptAddToShopping(snapshot);
       } else {
         it.quantity = next;
         it.unitMode = true;
@@ -270,11 +407,7 @@ function consumeOpenedEntry(itemId, entryId) {
 }
 
 function startManualAdd() {
-  editingItemId = null;
-  matchedTemplate = null;
-  scannedCode = "";
-  productImg = "";
-  formOpenedEntries = [];
+  editingItemId = null; matchedTemplate = null; scannedCode = ""; productImg = ""; formOpenedEntries = [];
   formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
   document.getElementById("confirmProductImg").classList.add("hidden");
@@ -292,8 +425,7 @@ function startManualAdd() {
 }
 
 function startScan() {
-  editingItemId = null;
-  matchedTemplate = null;
+  editingItemId = null; matchedTemplate = null;
   switchView("viewScanBarcode");
   document.getElementById("manualBarcodeInput").value = "";
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -327,7 +459,6 @@ function onBarcode(code) {
   if (!code) return;
   editingItemId = null;
   scannedCode = String(code).trim();
-
   var matches = findMatchesByBarcode(scannedCode);
   if (matches.length > 0) {
     matchedTemplate = matches[0];
@@ -335,7 +466,6 @@ function onBarcode(code) {
     showExistingMatchView(matches);
     return;
   }
-
   matchedTemplate = null;
   openNewProductFormFromApi(scannedCode);
 }
@@ -344,12 +474,7 @@ function showExistingMatchView(matches) {
   switchView("viewExistingMatch");
   var ref = matches[0];
   var img = document.getElementById("matchProductImg");
-  if (ref.image) {
-    img.src = ref.image;
-    img.classList.remove("hidden");
-  } else {
-    img.classList.add("hidden");
-  }
+  if (ref.image) { img.src = ref.image; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   document.getElementById("matchProductName").textContent = ref.name;
   document.getElementById("matchProductBrand").textContent = ref.brand || "Sans marque";
   document.getElementById("matchProductCode").textContent = "Code EAN : " + scannedCode;
@@ -363,7 +488,6 @@ function refreshExistingMatchView() {
     listEl.innerHTML = '<div class="p-3 rounded-xl bg-amber-50 text-amber-800 text-xs font-medium text-center">Plus aucun lot en stock pour cet article.</div>';
     return;
   }
-
   var html = "";
   for (var i = 0; i < matches.length; i++) {
     var it = normalizeItem(matches[i]);
@@ -379,13 +503,11 @@ function refreshExistingMatchView() {
     var isPack = (it.packSize && it.packSize > 1);
     var openedCount = it.openedEntries.length;
     var closedCount = Math.max(0, it.quantity - openedCount);
-    var stockSummary = it.quantity + (it.quantity > 1 ? " unités" : " unité") +
-      (openedCount > 0 ? (" (" + closedCount + " fermé(s), " + openedCount + " entamé(s))") : "");
+    var stockSummary = it.quantity + (it.quantity > 1 ? " unités" : " unité") + (openedCount > 0 ? (" (" + closedCount + " fermé(s), " + openedCount + " entamé(s))") : "");
 
     var openedListHtml = "";
     if (openedCount > 0) {
-      openedListHtml += '<div class="pt-2 border-t border-amber-200 space-y-2">' +
-        '<div class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">Unités déjà entamées (' + openedCount + ') :</div>';
+      openedListHtml += '<div class="pt-2 border-t border-amber-200 space-y-2"><div class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">Unités déjà entamées (' + openedCount + ') :</div>';
       for (var k = 0; k < openedCount; k++) {
         var op = it.openedEntries[k];
         var lim = getEntryEffectiveLimit(it, op);
@@ -393,12 +515,10 @@ function refreshExistingMatchView() {
         var limBadge = remD < 0
           ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">Dépassé (' + Math.abs(remD) + ' j)</span>'
           : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">Reste ' + remD + ' j</span>';
-
         openedListHtml +=
           '<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">' +
             '<div class="flex items-center justify-between gap-1.5 flex-wrap">' +
-              '<span class="text-xs font-bold text-amber-950">#' + (k + 1) + ' • Entamé le ' + formatFrDate(op.openedDate) + '</span>' +
-              limBadge +
+              '<span class="text-xs font-bold text-amber-950">#' + (k + 1) + ' • Entamé le ' + formatFrDate(op.openedDate) + '</span>' + limBadge +
             '</div>' +
             renderKeepButtons("matchSetKeep", 'data-id="' + it.id + '"', 'data-entry="' + op.id + '"', op.keepDays) +
             '<div class="flex items-center gap-1.5 pt-1">' +
@@ -410,11 +530,9 @@ function refreshExistingMatchView() {
       openedListHtml += '</div>';
     }
 
-    var canOpenMore = closedCount > 0;
-    var openMoreBtn = canOpenMore
+    var openMoreBtn = closedCount > 0
       ? '<button type="button" data-action="matchAddOpened" data-id="' + it.id + '" class="py-2 px-2.5 rounded-lg bg-amber-500 text-white text-xs font-bold shadow-sm active:scale-95">+ Entamer 1 (' + closedCount + ' disp.)</button>'
       : '<span class="py-2 px-2.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-semibold">Tout est entamé</span>';
-
     var addPackBtn = isPack
       ? '<button type="button" data-action="matchQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="py-2 px-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold active:scale-95">+1 pack</button>'
       : '';
@@ -442,16 +560,12 @@ function refreshExistingMatchView() {
 
 function openNewLotFromMatch() {
   if (!matchedTemplate) return openNewProductFormFromApi(scannedCode);
-  editingItemId = null;
-  formOpenedEntries = [];
+  editingItemId = null; formOpenedEntries = [];
   formCategory = matchedTemplate.category || "autre";
   productImg = matchedTemplate.image || "";
   switchView("viewConfirm");
-
   var img = document.getElementById("confirmProductImg");
-  if (productImg) { img.src = productImg; img.classList.remove("hidden"); }
-  else { img.classList.add("hidden"); }
-
+  if (productImg) { img.src = productImg; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   document.getElementById("formHeading").textContent = "Nouveau lot (nouvelle date)";
   document.getElementById("productFetchStatus").textContent = "Article reconnu (" + scannedCode + ") — Saisissez la date";
   document.getElementById("confirmName").value = matchedTemplate.name || "";
@@ -460,15 +574,13 @@ function openNewLotFromMatch() {
   document.getElementById("confirmPackSize").value = matchedTemplate.packSize || 1;
   renderFormCategoryGrid();
   updatePackPreview();
-
   setDateType(matchedTemplate.dateType || "DLC");
   setRelDate(7, 0, true);
   setTimeout(function() { document.getElementById("quickDay").focus(); }, 100);
 }
 
 function openNewProductFormFromApi(code) {
-  productImg = "";
-  formOpenedEntries = [];
+  productImg = ""; formOpenedEntries = [];
   formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
@@ -508,24 +620,17 @@ function openEditItem(id) {
     if (inventory[i].id === id) { target = normalizeItem(inventory[i]); break; }
   }
   if (!target) return;
-
   editingItemId = target.id;
   scannedCode = target.barcode || "";
   productImg = target.image || "";
   formCategory = target.category || "autre";
-  formOpenedEntries = target.openedEntries.map(function(op) {
-    return { id: op.id, openedDate: op.openedDate, keepDays: op.keepDays || 0 };
-  });
-
+  formOpenedEntries = target.openedEntries.map(function(op) { return { id: op.id, openedDate: op.openedDate, keepDays: op.keepDays || 0 }; });
   switchView("viewConfirm");
   var img = document.getElementById("confirmProductImg");
-  if (productImg) { img.src = productImg; img.classList.remove("hidden"); }
-  else { img.classList.add("hidden"); }
-
+  if (productImg) { img.src = productImg; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   var pSize = Math.max(1, parseInt(target.packSize, 10) || 1);
   var totalUnits = Math.max(1, parseInt(target.quantity, 10) || 1);
   var packCount = (pSize > 1) ? Math.max(1, Math.ceil(totalUnits / pSize)) : totalUnits;
-
   document.getElementById("formHeading").textContent = "Modifier l'article";
   document.getElementById("productFetchStatus").textContent = scannedCode ? ("Code EAN : " + scannedCode) : "Article sans code-barres";
   document.getElementById("confirmName").value = target.name || "";
@@ -534,7 +639,6 @@ function openEditItem(id) {
   document.getElementById("confirmPackSize").value = pSize;
   renderFormCategoryGrid();
   updatePackPreview();
-
   setDateType(target.dateType || "DLC");
   document.getElementById("confirmExpiry").value = target.expiryDate;
   syncQuick(target.expiryDate, false);
@@ -570,18 +674,13 @@ function syncQuick(iso, clear) {
 
 function saveProduct() {
   var nameVal = document.getElementById("confirmName").value.trim();
-  if (!nameVal) {
-    document.getElementById("confirmName").focus();
-    return alert("Veuillez saisir le nom du produit.");
-  }
+  if (!nameVal) { document.getElementById("confirmName").focus(); return alert("Veuillez saisir le nom du produit."); }
   var exp = document.getElementById("confirmExpiry").value;
   if (!exp) return alert("Veuillez indiquer une date.");
-
   var qtyVal = Math.max(1, parseInt(document.getElementById("confirmQty").value, 10) || 1);
   var packVal = Math.max(1, parseInt(document.getElementById("confirmPackSize").value, 10) || 1);
   var totalUnits = qtyVal * packVal;
   var cleanOpened = formOpenedEntries.slice(0, totalUnits);
-
   var item = {
     id: editingItemId ? editingItemId : Date.now().toString(),
     barcode: scannedCode,
@@ -597,21 +696,14 @@ function saveProduct() {
     openedEntries: cleanOpened,
     openedDate: cleanOpened.length > 0 ? cleanOpened[0].openedDate : ""
   };
-
   if (editingItemId) {
     for (var i = 0; i < inventory.length; i++) {
-      if (inventory[i].id === editingItemId) {
-        inventory[i] = item;
-        break;
-      }
+      if (inventory[i].id === editingItemId) { inventory[i] = item; break; }
     }
   } else {
     inventory.push(item);
   }
-
-  editingItemId = null;
-  matchedTemplate = null;
-  formOpenedEntries = [];
+  editingItemId = null; matchedTemplate = null; formOpenedEntries = [];
   localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
   switchView("viewInventory");
   renderInventory();
@@ -622,18 +714,18 @@ function updateCardQty(id, delta) {
   for (var i = 0; i < inventory.length; i++) {
     if (inventory[i].id === id) {
       var it = normalizeItem(inventory[i]);
+      var snapshot = { name: it.name, barcode: it.barcode, category: it.category };
       var next = (it.quantity || 1) + delta;
       if (next <= 0) {
         inventory.splice(i, 1);
         localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
         renderInventory();
         deleteItem(id);
+        promptAddToShopping(snapshot);
       } else {
         it.quantity = next;
         it.unitMode = true;
-        if (it.openedEntries.length > next) {
-          it.openedEntries = it.openedEntries.slice(0, next);
-        }
+        if (it.openedEntries.length > next) it.openedEntries = it.openedEntries.slice(0, next);
         localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
         renderInventory();
         writeItem(it);
@@ -645,9 +737,9 @@ function updateCardQty(id, delta) {
 
 function renderInventory() {
   renderCategoryRail();
+  updateShoppingBadge();
   var container = document.getElementById("productList");
   var q = document.getElementById("searchInput").value.toLowerCase().trim();
-
   var sorted = inventory.slice().map(normalizeItem).sort(function(a, b) {
     var aUrgent = getItemEffectiveDays(a) <= 3;
     var bUrgent = getItemEffectiveDays(b) <= 3;
@@ -659,14 +751,14 @@ function renderInventory() {
     return getItemEffectiveDays(a) - getItemEffectiveDays(b);
   });
 
-  var urgents = 0;
-  var openedUnitsTotal = 0;
+  var urgents = 0, openedUnitsTotal = 0;
   for (var i = 0; i < sorted.length; i++) {
     if (getItemEffectiveDays(sorted[i]) <= 3) urgents++;
     openedUnitsTotal += sorted[i].openedEntries.length;
   }
   var banner = document.getElementById("alertBanner");
-  if (urgents > 0 || openedUnitsTotal > 0) {
+  var invVisible = !document.getElementById("viewInventory").classList.contains("hidden");
+  if (invVisible && (urgents > 0 || openedUnitsTotal > 0)) {
     banner.classList.remove("hidden");
     var parts = [];
     if (urgents > 0) parts.push(urgents + " urgent(s) ≤ 3j");
@@ -705,11 +797,9 @@ function renderInventory() {
     else if (d <= 7) { badge = "bg-amber-100 text-amber-800"; }
 
     var catObj = getCategoryObj(it.category);
-    var fallbackLabel = catObj.icon;
     var imgTag = it.image
       ? '<img src="' + it.image + '" class="w-10 h-10 rounded-xl object-contain bg-slate-50 border shrink-0" />'
-      : '<div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-base shrink-0">' + fallbackLabel + '</div>';
-
+      : '<div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-base shrink-0">' + catObj.icon + '</div>';
     var isPack = (it.packSize && it.packSize > 1);
     var packsLeft = isPack ? Math.ceil(it.quantity / it.packSize) : it.quantity;
     var packBadge = isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '';
@@ -728,8 +818,7 @@ function renderInventory() {
         prefix + 'Entamé ' + formatFrDate(op.openedDate).slice(0, 5) + keepInfo + '</span>';
     }
 
-    var hasOpened = it.openedEntries.length > 0;
-    var cardStyle = hasOpened
+    var cardStyle = it.openedEntries.length > 0
       ? 'bg-amber-50/50 p-2.5 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2'
       : 'bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
 
@@ -759,11 +848,8 @@ function renderInventory() {
         imgTag +
         '<div class="min-w-0 flex-1">' +
           '<div class="font-bold text-xs sm:text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
-          '<div class="flex items-center gap-1 mt-0.5 flex-wrap">' +
-            catPill + packBadge +
-          '</div>' +
-          '<div class="flex items-center gap-1 mt-1 flex-wrap">' +
-            openedBadges +
+          '<div class="flex items-center gap-1 mt-0.5 flex-wrap">' + catPill + packBadge + '</div>' +
+          '<div class="flex items-center gap-1 mt-1 flex-wrap">' + openedBadges +
             '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span>' +
             '<span class="text-[10px] text-slate-600">' + dt + '</span>' +
           '</div>' +
@@ -780,6 +866,12 @@ document.addEventListener("click", function(e) {
   if (!btn) return;
   var act = btn.getAttribute("data-action");
   if (act === "sync") syncFirebase(true);
+  else if (act === "tab") {
+    var t = btn.getAttribute("data-val");
+    if (t === "inventory") switchView("viewInventory");
+    else if (t === "ideas") switchView("viewIdeas");
+    else if (t === "shopping") switchView("viewShopping");
+  }
   else if (act === "openSettings") openSettingsView();
   else if (act === "saveSettings") saveSettingsUrl();
   else if (act === "resetDbUrl") resetSettingsUrl();
@@ -788,57 +880,57 @@ document.addEventListener("click", function(e) {
   else if (act === "home") switchView("viewInventory");
   else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
   else if (act === "newLotFromMatch") openNewLotFromMatch();
-  else if (act === "selectCategory") {
-    currentCategory = btn.getAttribute("data-val") || "all";
-    renderInventory();
+  else if (act === "selectCategory") { currentCategory = btn.getAttribute("data-val") || "all"; renderInventory(); }
+  else if (act === "setFormCategory") { formCategory = btn.getAttribute("data-val") || "autre"; renderFormCategoryGrid(); }
+  else if (act === "addManualShopping") {
+    var inpShop = document.getElementById("shoppingManualInput");
+    if (inpShop && inpShop.value.trim()) {
+      addToShoppingList(inpShop.value.trim(), "", "autre");
+      inpShop.value = "";
+    }
   }
-  else if (act === "setFormCategory") {
-    formCategory = btn.getAttribute("data-val") || "autre";
-    renderFormCategoryGrid();
+  else if (act === "copyShoppingList") copyShoppingListText();
+  else if (act === "clearCheckedShopping") {
+    var toDel = shoppingList.filter(function(x) { return x.checked; });
+    shoppingList = shoppingList.filter(function(x) { return !x.checked; });
+    localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+    renderShoppingList();
+    for (var d = 0; d < toDel.length; d++) deleteShoppingItem(toDel[d].id);
   }
-  else if (act === "matchAddOpened") {
-    addOpenedUnitToItem(btn.getAttribute("data-id"));
-    refreshExistingMatchView();
+  else if (act === "toggleShopCheck") {
+    var sid = btn.getAttribute("data-id");
+    for (var s = 0; s < shoppingList.length; s++) {
+      if (shoppingList[s].id === sid) {
+        shoppingList[s].checked = !shoppingList[s].checked;
+        localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+        renderShoppingList();
+        writeShoppingItem(shoppingList[s]);
+        break;
+      }
+    }
   }
-  else if (act === "matchSetKeep") {
-    setOpenedEntryKeep(btn.getAttribute("data-id"), btn.getAttribute("data-entry"), parseInt(btn.getAttribute("data-keep"), 10));
-    refreshExistingMatchView();
+  else if (act === "deleteShop") {
+    var did = btn.getAttribute("data-id");
+    shoppingList = shoppingList.filter(function(x) { return x.id !== did; });
+    localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+    renderShoppingList();
+    deleteShoppingItem(did);
   }
-  else if (act === "matchCloseOpened") {
-    closeOpenedEntry(btn.getAttribute("data-id"), btn.getAttribute("data-entry"));
-    refreshExistingMatchView();
-  }
-  else if (act === "matchConsumeOpened") {
-    consumeOpenedEntry(btn.getAttribute("data-id"), btn.getAttribute("data-entry"));
-    refreshExistingMatchView();
-  }
-  else if (act === "matchQty") {
-    updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
-    refreshExistingMatchView();
-  }
+  else if (act === "matchAddOpened") { addOpenedUnitToItem(btn.getAttribute("data-id")); refreshExistingMatchView(); }
+  else if (act === "matchSetKeep") { setOpenedEntryKeep(btn.getAttribute("data-id"), btn.getAttribute("data-entry"), parseInt(btn.getAttribute("data-keep"), 10)); refreshExistingMatchView(); }
+  else if (act === "matchCloseOpened") { closeOpenedEntry(btn.getAttribute("data-id"), btn.getAttribute("data-entry")); refreshExistingMatchView(); }
+  else if (act === "matchConsumeOpened") { consumeOpenedEntry(btn.getAttribute("data-id"), btn.getAttribute("data-entry")); refreshExistingMatchView(); }
+  else if (act === "matchQty") { updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10)); refreshExistingMatchView(); }
   else if (act === "formAddOpened") {
     var total = getFormTotalUnits();
-    if (formOpenedEntries.length >= total) {
-      return alert("Toutes les unités en stock (" + total + ") sont déjà entamées. Augmentez d'abord le stock.");
-    }
-    formOpenedEntries.push({
-      id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000),
-      openedDate: getTodayIso(),
-      keepDays: 0
-    });
+    if (formOpenedEntries.length >= total) return alert("Toutes les unités en stock (" + total + ") sont déjà entamées. Augmentez d'abord le stock.");
+    formOpenedEntries.push({ id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000), openedDate: getTodayIso(), keepDays: 0 });
     renderFormOpenedList();
   }
-  else if (act === "formRemoveOpened") {
-    var idx = parseInt(btn.getAttribute("data-idx"), 10);
-    formOpenedEntries.splice(idx, 1);
-    renderFormOpenedList();
-  }
+  else if (act === "formRemoveOpened") { formOpenedEntries.splice(parseInt(btn.getAttribute("data-idx"), 10), 1); renderFormOpenedList(); }
   else if (act === "formSetOpenedKeep") {
     var idxK = parseInt(btn.getAttribute("data-idx"), 10);
-    if (formOpenedEntries[idxK]) {
-      formOpenedEntries[idxK].keepDays = parseInt(btn.getAttribute("data-keep"), 10) || 0;
-      renderFormOpenedList();
-    }
+    if (formOpenedEntries[idxK]) { formOpenedEntries[idxK].keepDays = parseInt(btn.getAttribute("data-keep"), 10) || 0; renderFormOpenedList(); }
   }
   else if (act === "save") saveProduct();
   else if (act === "edit") openEditItem(btn.getAttribute("data-id"));
@@ -849,11 +941,7 @@ document.addEventListener("click", function(e) {
     inp.value = Math.max(1, (parseInt(inp.value, 10) || 1) + parseInt(btn.getAttribute("data-val"), 10));
     updatePackPreview();
   }
-  else if (act === "setPack") {
-    var packVal = parseInt(btn.getAttribute("data-val"), 10) || 1;
-    document.getElementById("confirmPackSize").value = packVal;
-    updatePackPreview();
-  }
+  else if (act === "setPack") { document.getElementById("confirmPackSize").value = parseInt(btn.getAttribute("data-val"), 10) || 1; updatePackPreview(); }
   else if (act === "cardQty") updateCardQty(btn.getAttribute("data-id"), parseInt(btn.getAttribute("data-val"), 10));
   else if (act === "filter") {
     currentFilter = btn.getAttribute("data-val");
@@ -901,5 +989,6 @@ document.getElementById("quickMonth").addEventListener("input", function() { onQ
 document.getElementById("quickYear").addEventListener("input", function() { onQuickInput(this, null); });
 
 renderInventory();
+renderShoppingList();
 syncFirebase(true);
 setInterval(function() { if (!isWriting) syncFirebase(false); }, 5000);
