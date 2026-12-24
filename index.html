@@ -88,18 +88,39 @@
       </div>
     </section>
 
-    <!-- VUE 1B : INSPIRATIONS (Prête pour v21) -->
-    <section id="viewIdeas" class="hidden space-y-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-      <div class="flex items-center justify-between">
-        <h2 class="text-base font-bold">💡 Inspirations recettes</h2>
-        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">v21</span>
+    <!-- VUE 1B : INSPIRATIONS (IA en 2 temps + Carnet sauvegardé) -->
+    <section id="viewIdeas" class="hidden space-y-3">
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-slate-800">💡 Ingrédients à utiliser</h2>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-action="selectUrgentIdeas" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold">Urgents/Entamés</button>
+            <button type="button" data-action="clearIdeasSelection" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-semibold">Vider</button>
+          </div>
+        </div>
+        <div id="ideasIngredientsList" class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto"></div>
+        <div class="flex items-center gap-2 pt-1">
+          <input type="text" id="ideasExtraNotes" placeholder="Envie particulière ? (ex: rapide, gratin, sans porc...)" class="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          <button type="button" id="btnGenerateIdeas" data-action="generateIdeas" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold shadow shrink-0 active:scale-95">
+            Proposer
+          </button>
+        </div>
+        <div id="ideasStatusMsg" class="hidden text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200"></div>
       </div>
-      <p class="text-xs text-slate-600">
-        Cet espace te permettra de cocher tes ingrédients (en priorité les <strong>entamés</strong> et <strong>urgents</strong>) et de générer des idées de recettes directement grâce à ta clé API Gemini gratuite.
-      </p>
-      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
-        <div class="font-bold">À préparer dès maintenant :</div>
-        <p>Va dans <strong>Paramètres</strong> pour coller ta clé API Gemini gratuite (optionnel, créée sur <em>aistudio.google.com</em>).</p>
+
+      <!-- IDÉES PROPOSÉES PAR L'IA -->
+      <div id="ideasResultsWrap" class="hidden space-y-2.5">
+        <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-500 px-1">Idées proposées</h3>
+        <div id="ideasResultsList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- CARNET DE RECETTES SAUVEGARDÉES -->
+      <div class="space-y-2.5 pt-2">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-500">⭐ Recettes & idées sauvegardées</h3>
+          <span id="savedRecipesCount" class="text-[11px] font-bold text-slate-500">0</span>
+        </div>
+        <div id="savedRecipesList" class="space-y-2.5"></div>
       </div>
     </section>
 
@@ -293,11 +314,18 @@
         <div id="settingsDrivesList" class="grid grid-cols-2 gap-2"></div>
       </div>
 
-      <!-- CLÉ API GEMINI (v21) -->
-      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+      <!-- CLÉ API GEMINI -->
+      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
         <div>
-          <label class="text-xs font-bold text-slate-700 block">Clé API Gemini (Recettes IA - gratuit)</label>
-          <p class="text-[11px] text-slate-500 mt-0.5">Stockée uniquement sur cet appareil pour l'onglet Inspirations.</p>
+          <label class="text-xs font-bold text-slate-700 block">Clé API Gemini (Recettes IA — gratuit)</label>
+          <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
+            Cette clé permet à l'onglet <strong>Inspirations</strong> de vous proposer des recettes. Elle reste enregistrée <strong>uniquement sur cet appareil</strong>.
+          </p>
+          <ol class="text-[11px] text-slate-600 list-decimal list-inside mt-1.5 space-y-0.5">
+            <li>Allez sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-emerald-700 underline font-semibold">aistudio.google.com/apikey</a></li>
+            <li>Connectez-vous avec votre compte Google et cliquez sur <strong>« Create API key »</strong></li>
+            <li>Copiez la clé (qui commence par <code>AIza...</code>) et collez-la ci-dessous</li>
+          </ol>
           <input type="password" id="settingGeminiKey" placeholder="AIza..."
             class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
         </div>
@@ -337,7 +365,7 @@
       if (wrap) wrap.title = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=20"></script>
-  <script src="app-ui.js?v=20"></script>
+  <script src="app-core.js?v=21"></script>
+  <script src="app-ui.js?v=21"></script>
 </body>
 </html>
