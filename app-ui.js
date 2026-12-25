@@ -203,7 +203,7 @@ function copyShoppingListText() {
   } else { prompt("Copiez cette liste :", text); }
 }
 
-/* ====== INSPIRATIONS & RECETTES IA (v24) ====== */
+/* ====== INSPIRATIONS & RECETTES IA (v29) ====== */
 var excludedIdeaTitles = [];
 
 function renderIdeasView() {
@@ -242,7 +242,6 @@ function renderIdeasView() {
 
     var html = "";
 
-    // 1. TOP LIST : ARTICLES PRIORITAIRES (entamés ou DLC/DLUO <= 3j)
     if (prioItems.length > 0) {
       html += '<div class="space-y-1.5">';
       html += '<div class="text-[10px] font-extrabold uppercase tracking-wide text-amber-800 flex items-center gap-1">🔥 Prioritaires (entamés / DLC courte)</div>';
@@ -263,7 +262,6 @@ function renderIdeasView() {
       html += '</div></div>';
     }
 
-    // 2. AUTRES ARTICLES CLASSÉS PAR CATÉGORIES
     for (var c = 0; c < CATEGORIES.length; c++) {
       var cat = CATEGORIES[c];
       var list = byCat[cat.id];
@@ -287,7 +285,6 @@ function renderIdeasView() {
     ingEl.innerHTML = html;
   }
 
-  // RAPPEL DES INGRÉDIENTS SÉLECTIONNÉS
   var sumWrap = document.getElementById("ideasSelectedSummary");
   var tagsEl = document.getElementById("ideasSelectedTags");
   if (sumWrap && tagsEl) {
@@ -495,7 +492,7 @@ function renderSettingsDrives() {
 function openSettingsView() {
   switchView("viewSettings");
   document.getElementById("settingDbUrl").value = FIREBASE_URL;
-  document.getElementById("settingGeminiKey").value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+  document.getElementById("settingMistralKey").value = localStorage.getItem(MISTRAL_KEY_STORAGE) || "";
   renderSettingsDrives();
 }
 
@@ -508,9 +505,9 @@ function saveSettingsUrl() {
   enabledDrives = chosen;
   localStorage.setItem(DRIVES_KEY, JSON.stringify(enabledDrives));
 
-  var gKey = document.getElementById("settingGeminiKey").value.trim();
-  if (gKey) localStorage.setItem(GEMINI_KEY_STORAGE, gKey);
-  else localStorage.removeItem(GEMINI_KEY_STORAGE);
+  var mKey = document.getElementById("settingMistralKey").value.trim();
+  if (mKey) localStorage.setItem(MISTRAL_KEY_STORAGE, mKey);
+  else localStorage.removeItem(MISTRAL_KEY_STORAGE);
 
   FIREBASE_URL = raw;
   localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
