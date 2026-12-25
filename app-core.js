@@ -4,7 +4,13 @@ var CACHE_KEY = "grocery_inventory_v21";
 var SHOPPING_CACHE_KEY = "grocery_shopping_v21";
 var RECIPES_CACHE_KEY = "grocery_recipes_v21";
 var DRIVES_KEY = "grocery_enabled_drives_v21";
+
+// Stockage Multi-IA
 var OPENROUTER_KEY_STORAGE = "grocery_openrouter_api_key";
+var GROQ_KEY_STORAGE = "grocery_groq_api_key";
+var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
+var AI_MODE_STORAGE = "grocery_ai_mode"; // "race" | "cascade"
+var AI_ENABLED_STORAGE = "grocery_ai_enabled"; // JSON: ["groq","gemini","openrouter"]
 
 var DRIVES = [
   { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
@@ -269,50 +275,168 @@ function findMatchesByBarcode(code) {
     .sort(function(a, b) { return a.expiryDate.localeCompare(b.expiryDate); });
 }
 
-function fetchWithTimeout(url, options, timeoutMs) {
+function fetchWithSignal(url, options, externalSignal, timeoutMs) {
   if (typeof AbortController === "undefined") return fetch(url, options);
   var controller = new AbortController();
+  var onAbort = function() { controller.abort(); };
+  if (externalSignal) {
+    if (externalSignal.aborted) { controller.abort(); }
+    else { externalSignal.addEventListener("abort", onAbort, { once: true }); }
+  }
   var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 25000);
   var opts = Object.assign({}, options, { signal: controller.signal });
-  return fetch(url, opts).finally(function() { clearTimeout(timer); });
+  return fetch(url, opts).finally(function() {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
+  });
 }
 
-/* ====== API OPENROUTER (routeur automatique openrouter/free) ====== */
-function callGeminiApi(promptText) {
-  var apiKey = localStorage.getItem(OPENROUTER_KEY_STORAGE) || "";
-  if (!apiKey) {
-    return Promise.reject(new Error("Aucune clé API OpenRouter configurée. Allez dans Paramètres pour l'ajouter (commence par sk-or-...)."));
-  }
-  return fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + apiKey
-    },
-    body: JSON.stringify({
-      model: "openrouter/free",
-      temperature: 0.7,
-      messages: [
-        { role: "system", content: "Tu es un assistant cuisine français concis et pratique. Quand on te demande du JSON, réponds uniquement avec du JSON valide sans texte autour ni balises markdown." },
-        { role: "user", content: promptText }
-      ]
-    })
-  }, 25000)
-    .then(function(r) {
+/* ====== ROUTEUR MULTI-IA : GROQ / GEMINI / OPENROUTER (COURSE OU CASCADE) ====== */
+function getAiEnabledProviders() {
+  try {
+    var saved = JSON.parse(localStorage.getItem(AI_ENABLED_STORAGE) || "null");
+    if (Array.isArray(saved)) return saved;
+  } catch (e) {}
+  // Par défaut : active les fournisseurs pour lesquels une clé est déjà enregistrée
+  var defaults = [];
+  if (localStorage.getItem(GROQ_KEY_STORAGE)) defaults.push("groq");
+  if (localStorage.getItem(GEMINI_KEY_STORAGE)) defaults.push("gemini");
+  if (localStorage.getItem(OPENROUTER_KEY_STORAGE)) defaults.push("openrouter");
+  return defaults.length > 0 ? defaults : ["openrouter"];
+}
+
+function callSingleProvider(providerId, promptText, signal) {
+  var sysMsg = "Tu es un assistant cuisine français concis et pratique. Quand on te demande du JSON, réponds uniquement avec du JSON valide sans texte autour ni balises markdown.";
+
+  if (providerId === "groq") {
+    var groqKey = localStorage.getItem(GROQ_KEY_STORAGE) || "";
+    if (!groqKey) return Promise.reject(new Error("Groq : clé manquante."));
+    return fetchWithSignal("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + groqKey
+      },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        temperature: 0.7,
+        messages: [
+          { role: "system", content: sysMsg },
+          { role: "user", content: promptText }
+        ]
+      })
+    }, signal, 20000).then(function(r) {
       return r.json().then(function(data) {
-        if (!r.ok || data.error) {
-          throw new Error((data.error && data.error.message) || ("Erreur HTTP " + r.status));
-        }
-        var text = data.choices && data.choices[0] && data.choices[0].message
-          ? data.choices[0].message.content : "";
-        if (!text) throw new Error("Réponse vide de l'IA.");
+        if (!r.ok || data.error) throw new Error("Groq : " + ((data.error && data.error.message) || ("HTTP " + r.status)));
+        var text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+        if (!text) throw new Error("Groq : réponse vide.");
         return text;
       });
+    });
+  }
+
+  if (providerId === "gemini") {
+    var gemKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+    if (!gemKey) return Promise.reject(new Error("Gemini : clé manquante."));
+    var gemUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(gemKey);
+    return fetchWithSignal(gemUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: sysMsg + "\n\n" + promptText }] }],
+        generationConfig: { temperature: 0.7 }
+      })
+    }, signal, 25000).then(function(r) {
+      return r.json().then(function(data) {
+        if (!r.ok || data.error) throw new Error("Gemini : " + ((data.error && data.error.message) || ("HTTP " + r.status)));
+        var text = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
+          ? data.candidates[0].content.parts[0].text : "";
+        if (!text) throw new Error("Gemini : réponse vide.");
+        return text;
+      });
+    });
+  }
+
+  if (providerId === "openrouter") {
+    var orKey = localStorage.getItem(OPENROUTER_KEY_STORAGE) || "";
+    if (!orKey) return Promise.reject(new Error("OpenRouter : clé manquante."));
+    return fetchWithSignal("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + orKey
+      },
+      body: JSON.stringify({
+        model: "openrouter/free",
+        temperature: 0.7,
+        messages: [
+          { role: "system", content: sysMsg },
+          { role: "user", content: promptText }
+        ]
+      })
+    }, signal, 25000).then(function(r) {
+      return r.json().then(function(data) {
+        if (!r.ok || data.error) throw new Error("OpenRouter : " + ((data.error && data.error.message) || ("HTTP " + r.status)));
+        var text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+        if (!text) throw new Error("OpenRouter : réponse vide.");
+        return text;
+      });
+    });
+  }
+
+  return Promise.reject(new Error("Fournisseur inconnu : " + providerId));
+}
+
+function callGeminiApi(promptText) {
+  var order = ["groq", "gemini", "openrouter"];
+  var enabled = getAiEnabledProviders();
+  var active = order.filter(function(p) {
+    if (enabled.indexOf(p) === -1) return false;
+    if (p === "groq") return !!(localStorage.getItem(GROQ_KEY_STORAGE) || "");
+    if (p === "gemini") return !!(localStorage.getItem(GEMINI_KEY_STORAGE) || "");
+    if (p === "openrouter") return !!(localStorage.getItem(OPENROUTER_KEY_STORAGE) || "");
+    return false;
+  });
+
+  if (active.length === 0) {
+    return Promise.reject(new Error("Aucune IA active avec une clé configurée. Allez dans Paramètres."));
+  }
+
+  var mode = localStorage.getItem(AI_MODE_STORAGE) || "cascade";
+
+  // Si 1 seul fournisseur ou mode Cascade : exécution séquentielle (0 gaspillage de quota)
+  if (mode === "cascade" || active.length === 1) {
+    var errors = [];
+    var chain = Promise.reject();
+    active.forEach(function(p) {
+      chain = chain.catch(function() {
+        return callSingleProvider(p, promptText, null).catch(function(err) {
+          errors.push(err && err.name === "AbortError" ? (p + " : délai dépassé") : (err.message || String(err)));
+          throw err;
+        });
+      });
+    });
+    return chain.catch(function() {
+      throw new Error(errors.join(" | "));
+    });
+  }
+
+  // Mode Course : lance tous les fournisseurs actifs en parallèle, le premier qui répond gagne
+  var controllers = [];
+  var promises = active.map(function(p) {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    controllers.push(ctrl);
+    return callSingleProvider(p, promptText, ctrl ? ctrl.signal : null);
+  });
+
+  return Promise.any(promises)
+    .then(function(winnerText) {
+      // Annule proprement les requêtes perdantes encore en cours
+      controllers.forEach(function(c) { if (c) { try { c.abort(); } catch (e) {} } });
+      return winnerText;
     })
-    .catch(function(err) {
-      if (err && err.name === "AbortError") {
-        throw new Error("Délai dépassé sur OpenRouter. Réessayez dans un instant.");
-      }
-      throw err;
+    .catch(function(aggErr) {
+      var msgs = (aggErr && aggErr.errors) ? aggErr.errors.map(function(e) { return e.message || String(e); }) : ["Toutes les IA ont échoué."];
+      throw new Error(msgs.join(" | "));
     });
 }
