@@ -98,7 +98,16 @@
             <button type="button" data-action="clearIdeasSelection" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-semibold">Vider</button>
           </div>
         </div>
-        <div id="ideasIngredientsList" class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto"></div>
+
+        <!-- LISTE DES INGRÉDIENTS (TOP LIST + CATÉGORIES) -->
+        <div id="ideasIngredientsList" class="space-y-2.5 max-h-72 overflow-y-auto pr-0.5"></div>
+
+        <!-- RAPPEL DES INGRÉDIENTS SÉLECTIONNÉS -->
+        <div id="ideasSelectedSummary" class="hidden bg-emerald-50/80 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+          <p class="text-[11px] font-bold text-emerald-900">Nous avons sélectionné ces ingrédients pour rechercher une recette :</p>
+          <div id="ideasSelectedTags" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
         <div class="flex items-center gap-2 pt-1">
           <input type="text" id="ideasExtraNotes" placeholder="Envie particulière ? (ex: rapide, gratin, sans porc...)" class="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-xl text-xs" />
           <button type="button" id="btnGenerateIdeas" data-action="generateIdeas" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold shadow shrink-0 active:scale-95">
@@ -109,7 +118,12 @@
       </div>
 
       <div id="ideasResultsWrap" class="hidden space-y-2.5">
-        <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-500 px-1">Idées proposées</h3>
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Idées proposées</h3>
+          <button type="button" id="btnMoreIdeas" data-action="generateMoreIdeas" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-600 text-emerald-800 text-[11px] font-bold shadow-sm active:scale-95">
+            🔄 Proposer d'autres idées
+          </button>
+        </div>
         <div id="ideasResultsList" class="space-y-2.5"></div>
       </div>
 
@@ -375,7 +389,7 @@
       if (wrap) wrap.title = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=23"></script>
-  <script src="app-ui.js?v=23"></script>
+  <script src="app-core.js?v=24"></script>
+  <script src="app-ui.js?v=24"></script>
 </body>
 </html>
