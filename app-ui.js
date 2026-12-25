@@ -203,7 +203,7 @@ function copyShoppingListText() {
   } else { prompt("Copiez cette liste :", text); }
 }
 
-/* ====== INSPIRATIONS & RECETTES IA (v29) ====== */
+/* ====== INSPIRATIONS & RECETTES IA (v30) ====== */
 var excludedIdeaTitles = [];
 
 function renderIdeasView() {
@@ -492,7 +492,7 @@ function renderSettingsDrives() {
 function openSettingsView() {
   switchView("viewSettings");
   document.getElementById("settingDbUrl").value = FIREBASE_URL;
-  document.getElementById("settingMistralKey").value = localStorage.getItem(MISTRAL_KEY_STORAGE) || "";
+  document.getElementById("settingOpenRouterKey").value = localStorage.getItem(OPENROUTER_KEY_STORAGE) || "";
   renderSettingsDrives();
 }
 
@@ -505,9 +505,9 @@ function saveSettingsUrl() {
   enabledDrives = chosen;
   localStorage.setItem(DRIVES_KEY, JSON.stringify(enabledDrives));
 
-  var mKey = document.getElementById("settingMistralKey").value.trim();
-  if (mKey) localStorage.setItem(MISTRAL_KEY_STORAGE, mKey);
-  else localStorage.removeItem(MISTRAL_KEY_STORAGE);
+  var orKey = document.getElementById("settingOpenRouterKey").value.trim();
+  if (orKey) localStorage.setItem(OPENROUTER_KEY_STORAGE, orKey);
+  else localStorage.removeItem(OPENROUTER_KEY_STORAGE);
 
   FIREBASE_URL = raw;
   localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
