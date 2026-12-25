@@ -297,12 +297,11 @@ function getAiEnabledProviders() {
     var saved = JSON.parse(localStorage.getItem(AI_ENABLED_STORAGE) || "null");
     if (Array.isArray(saved)) return saved;
   } catch (e) {}
-  // Par défaut : active les fournisseurs pour lesquels une clé est déjà enregistrée
   var defaults = [];
   if (localStorage.getItem(GROQ_KEY_STORAGE)) defaults.push("groq");
   if (localStorage.getItem(GEMINI_KEY_STORAGE)) defaults.push("gemini");
   if (localStorage.getItem(OPENROUTER_KEY_STORAGE)) defaults.push("openrouter");
-  return defaults.length > 0 ? defaults : ["openrouter"];
+  return defaults.length > 0 ? defaults : ["gemini"];
 }
 
 function callSingleProvider(providerId, promptText, signal) {
@@ -318,7 +317,7 @@ function callSingleProvider(providerId, promptText, signal) {
         "Authorization": "Bearer " + groqKey
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: "llama-3.1-8b-instant",
         temperature: 0.7,
         messages: [
           { role: "system", content: sysMsg },
@@ -338,7 +337,7 @@ function callSingleProvider(providerId, promptText, signal) {
   if (providerId === "gemini") {
     var gemKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
     if (!gemKey) return Promise.reject(new Error("Gemini : clé manquante."));
-    var gemUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(gemKey);
+    var gemUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(gemKey);
     return fetchWithSignal(gemUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -364,7 +363,9 @@ function callSingleProvider(providerId, promptText, signal) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": "Bearer " + orKey
+        "Authorization": "Bearer " + orKey,
+        "HTTP-Referer": window.location.origin || "https://localhost",
+        "X-Title": "Inventaire Courses"
       },
       body: JSON.stringify({
         model: "openrouter/free",
@@ -381,6 +382,8 @@ function callSingleProvider(providerId, promptText, signal) {
         if (!text) throw new Error("OpenRouter : réponse vide.");
         return text;
       });
+    }).catch(function(err) {
+      throw new Error("OpenRouter : " + (err && err.message ? err.message : "erreur réseau"));
     });
   }
 
@@ -404,7 +407,7 @@ function callGeminiApi(promptText) {
 
   var mode = localStorage.getItem(AI_MODE_STORAGE) || "cascade";
 
-  // Si 1 seul fournisseur ou mode Cascade : exécution séquentielle (0 gaspillage de quota)
+  // Mode Cascade (séquentiel) ou 1 seul fournisseur actif
   if (mode === "cascade" || active.length === 1) {
     var errors = [];
     var chain = Promise.reject();
@@ -421,7 +424,7 @@ function callGeminiApi(promptText) {
     });
   }
 
-  // Mode Course : lance tous les fournisseurs actifs en parallèle, le premier qui répond gagne
+  // Mode Course (parallèle, le plus rapide gagne)
   var controllers = [];
   var promises = active.map(function(p) {
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -431,7 +434,6 @@ function callGeminiApi(promptText) {
 
   return Promise.any(promises)
     .then(function(winnerText) {
-      // Annule proprement les requêtes perdantes encore en cours
       controllers.forEach(function(c) { if (c) { try { c.abort(); } catch (e) {} } });
       return winnerText;
     })
