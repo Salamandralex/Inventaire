@@ -313,7 +313,7 @@ function callMistralWithModel(modelName, apiKey, promptText) {
 }
 
 function callGeminiApi(promptText) {
-  var apiKey = localStorage.getItem(MISTRAL_KEY_STORAGE) || localStorage.getItem("grocery_gemini_api_key") || "";
+  var apiKey = localStorage.getItem(MISTRAL_KEY_STORAGE) || "";
   if (!apiKey) {
     return Promise.reject(new Error("Aucune clé API Mistral configurée. Allez dans Paramètres pour l'ajouter."));
   }
