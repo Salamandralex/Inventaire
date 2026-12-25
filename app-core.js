@@ -183,7 +183,7 @@ function getItemEffectiveDays(item) {
 
 function syncFirebase(showBusy) {
   if (showBusy) setSyncStatus("busy", "Synchronisation...");
-  var p1 = fetch(FIREBASE_URL + "/inventory.json?t=" + Date.now(), { cache: "no-store" })
+  var p1 = fetch(FIREBASE_URL + "/inventaire.json?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function(data) {
       var list = [];
@@ -200,7 +200,7 @@ function syncFirebase(showBusy) {
       if (typeof renderInventory === "function") renderInventory();
     });
 
-  var p2 = fetch(FIREBASE_URL + "/shopping.json?t=" + Date.now(), { cache: "no-store" })
+  var p2 = fetch(FIREBASE_URL + "/courses.json?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
       var sList = [];
@@ -281,7 +281,7 @@ function writeAiSettings(aiConfig) {
 function writeItem(item) {
   isWriting = true;
   setSyncStatus("busy", "Envoi...");
-  fetch(FIREBASE_URL + "/inventory/" + encodeURIComponent(item.id) + ".json", {
+  fetch(FIREBASE_URL + "/inventaire/" + encodeURIComponent(item.id) + ".json", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(item)
@@ -294,7 +294,7 @@ function writeItem(item) {
 function deleteItem(id) {
   isWriting = true;
   setSyncStatus("busy", "Suppression...");
-  fetch(FIREBASE_URL + "/inventory/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+  fetch(FIREBASE_URL + "/inventaire/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
     .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
@@ -303,7 +303,7 @@ function deleteItem(id) {
 function writeShoppingItem(item) {
   isWriting = true;
   setSyncStatus("busy", "Envoi...");
-  fetch(FIREBASE_URL + "/shopping/" + encodeURIComponent(item.id) + ".json", {
+  fetch(FIREBASE_URL + "/courses/" + encodeURIComponent(item.id) + ".json", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(item)
@@ -316,7 +316,7 @@ function writeShoppingItem(item) {
 function deleteShoppingItem(id) {
   isWriting = true;
   setSyncStatus("busy", "Suppression...");
-  fetch(FIREBASE_URL + "/shopping/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+  fetch(FIREBASE_URL + "/courses/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
     .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
