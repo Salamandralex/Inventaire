@@ -4,12 +4,7 @@ var CACHE_KEY = "grocery_inventory_v21";
 var SHOPPING_CACHE_KEY = "grocery_shopping_v21";
 var RECIPES_CACHE_KEY = "grocery_recipes_v21";
 var DRIVES_KEY = "grocery_enabled_drives_v21";
-var MISTRAL_KEY_STORAGE = "grocery_mistral_api_key";
-
-var MISTRAL_MODELS = [
-  "mistral-small-latest",
-  "open-mistral-nemo"
-];
+var OPENROUTER_KEY_STORAGE = "grocery_openrouter_api_key";
 
 var DRIVES = [
   { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
@@ -277,55 +272,47 @@ function findMatchesByBarcode(code) {
 function fetchWithTimeout(url, options, timeoutMs) {
   if (typeof AbortController === "undefined") return fetch(url, options);
   var controller = new AbortController();
-  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 20000);
+  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 25000);
   var opts = Object.assign({}, options, { signal: controller.signal });
   return fetch(url, opts).finally(function() { clearTimeout(timer); });
 }
 
-/* ====== API MISTRAL AI ====== */
-function callMistralWithModel(modelName, apiKey, promptText) {
-  return fetchWithTimeout("https://api.mistral.ai/v1/chat/completions", {
+/* ====== API OPENROUTER (routeur automatique openrouter/free) ====== */
+function callGeminiApi(promptText) {
+  var apiKey = localStorage.getItem(OPENROUTER_KEY_STORAGE) || "";
+  if (!apiKey) {
+    return Promise.reject(new Error("Aucune clé API OpenRouter configurée. Allez dans Paramètres pour l'ajouter (commence par sk-or-...)."));
+  }
+  return fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "Authorization": "Bearer " + apiKey
     },
     body: JSON.stringify({
-      model: modelName,
+      model: "openrouter/free",
       temperature: 0.7,
       messages: [
-        { role: "system", content: "Tu es un assistant cuisine français concis et pratique. Quand on te demande du JSON, réponds uniquement avec du JSON valide sans texte autour." },
+        { role: "system", content: "Tu es un assistant cuisine français concis et pratique. Quand on te demande du JSON, réponds uniquement avec du JSON valide sans texte autour ni balises markdown." },
         { role: "user", content: promptText }
       ]
     })
-  }, 20000)
+  }, 25000)
     .then(function(r) {
       return r.json().then(function(data) {
-        if (!r.ok || data.error || data.message) {
-          throw new Error((data.error && data.error.message) || data.message || ("Erreur HTTP " + r.status));
+        if (!r.ok || data.error) {
+          throw new Error((data.error && data.error.message) || ("Erreur HTTP " + r.status));
         }
         var text = data.choices && data.choices[0] && data.choices[0].message
           ? data.choices[0].message.content : "";
         if (!text) throw new Error("Réponse vide de l'IA.");
         return text;
       });
+    })
+    .catch(function(err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Délai dépassé sur OpenRouter. Réessayez dans un instant.");
+      }
+      throw err;
     });
-}
-
-function callGeminiApi(promptText) {
-  var apiKey = localStorage.getItem(MISTRAL_KEY_STORAGE) || "";
-  if (!apiKey) {
-    return Promise.reject(new Error("Aucune clé API Mistral configurée. Allez dans Paramètres pour l'ajouter."));
-  }
-  function tryIndex(idx, lastErr) {
-    if (idx >= MISTRAL_MODELS.length) {
-      return Promise.reject(lastErr || new Error("Tous les modèles Mistral sont temporairement indisponibles."));
-    }
-    var model = MISTRAL_MODELS[idx];
-    return callMistralWithModel(model, apiKey, promptText).catch(function(err) {
-      var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
-      return tryIndex(idx + 1, new Error(msg));
-    });
-  }
-  return tryIndex(0, null);
 }
