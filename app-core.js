@@ -6,11 +6,7 @@ var RECIPES_CACHE_KEY = "grocery_recipes_v21";
 var DRIVES_KEY = "grocery_enabled_drives_v21";
 var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
 
-var GEMINI_MODELS = [
-  "gemini-3.8-flash",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite"
-];
+var cachedGeminiModels = null;
 
 var DRIVES = [
   { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
@@ -283,6 +279,51 @@ function fetchWithTimeout(url, options, timeoutMs) {
   return fetch(url, opts).finally(function() { clearTimeout(timer); });
 }
 
+/* ====== DÉTECTION AUTOMATIQUE DES MODÈLES GEMINI ====== */
+function getAvailableGeminiModels(apiKey) {
+  if (cachedGeminiModels && cachedGeminiModels.length > 0) {
+    return Promise.resolve(cachedGeminiModels);
+  }
+  var url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey);
+  return fetchWithTimeout(url, { method: "GET" }, 10000)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.error) throw new Error(data.error.message || "Erreur lors de la récupération des modèles Gemini.");
+      var raw = Array.isArray(data.models) ? data.models : [];
+      var usable = raw.filter(function(m) {
+        var methods = m.supportedGenerationMethods || [];
+        if (methods.indexOf("generateContent") === -1) return false;
+        var name = String(m.name || "").toLowerCase();
+        if (name.indexOf("gemini") === -1) return false;
+        if (/embedding|imagen|veo|tts|audio|live|aqa/.test(name)) return false;
+        return true;
+      }).map(function(m) {
+        return String(m.name || "").replace(/^models\//, "");
+      });
+
+      // Tri : modèles "flash" les plus récents en premier, puis flash-lite, puis autres
+      usable.sort(function(a, b) {
+        var score = function(n) {
+          var s = 0;
+          var ver = n.match(/gemini-(\d+(?:\.\d+)?)/);
+          if (ver) s += parseFloat(ver[1]) * 100;
+          if (n.indexOf("flash-lite") !== -1) s += 20;
+          else if (n.indexOf("flash") !== -1) s += 40;
+          else if (n.indexOf("pro") !== -1) s += 10;
+          if (n.indexOf("preview") !== -1 || n.indexOf("exp") !== -1) s -= 5;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+
+      if (usable.length === 0) {
+        throw new Error("Aucun modèle Gemini compatible trouvé pour cette clé API.");
+      }
+      cachedGeminiModels = usable.slice(0, 6);
+      return cachedGeminiModels;
+    });
+}
+
 function callGeminiWithModel(modelName, apiKey, promptText) {
   var url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + encodeURIComponent(apiKey);
   return fetchWithTimeout(url, {
@@ -307,15 +348,18 @@ function callGeminiApi(promptText) {
   if (!apiKey) {
     return Promise.reject(new Error("Aucune clé API Gemini configurée. Allez dans Paramètres pour l'ajouter."));
   }
-  function tryIndex(idx, lastErr) {
-    if (idx >= GEMINI_MODELS.length) {
-      return Promise.reject(lastErr || new Error("Tous les modèles IA sont temporairement indisponibles. Réessayez dans un instant."));
+  return getAvailableGeminiModels(apiKey).then(function(models) {
+    function tryIndex(idx, lastErr) {
+      if (idx >= models.length) {
+        cachedGeminiModels = null;
+        return Promise.reject(lastErr || new Error("Tous les modèles IA sont temporairement indisponibles. Réessayez dans un instant."));
+      }
+      var model = models[idx];
+      return callGeminiWithModel(model, apiKey, promptText).catch(function(err) {
+        var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
+        return tryIndex(idx + 1, new Error(msg));
+      });
     }
-    var model = GEMINI_MODELS[idx];
-    return callGeminiWithModel(model, apiKey, promptText).catch(function(err) {
-      var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
-      return tryIndex(idx + 1, new Error(msg));
-    });
-  }
-  return tryIndex(0, null);
+    return tryIndex(0, null);
+  });
 }
