@@ -1,4 +1,4 @@
-var DEFAULT_FIREBASE_URL = "https://frigo-5cc8a-default-rtdb.europe-west1.firebasedatabase.app";
+var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
 var DB_URL_STORAGE_KEY = "inventaire_firebase_url";
 var CACHE_KEY = "inventaire_courses_cache";
 var SHOPPING_CACHE_KEY = "inventaire_shopping_cache";
@@ -257,7 +257,8 @@ function syncFirebase(showBusy) {
           localStorage.setItem(AI_ENABLED_STORAGE, JSON.stringify(ai.enabled));
         }
       }
-    });
+    })
+    .catch(function() { /* Ne bloque jamais la lecture de l'inventaire */ });
 
   Promise.all([p1, p2, p3, p4])
     .then(function() { setSyncStatus("ok", "Synchronisé"); })
