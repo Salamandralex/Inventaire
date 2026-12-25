@@ -325,16 +325,16 @@
 
       <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
         <div>
-          <label class="text-xs font-bold text-slate-700 block">Clé API Gemini (Recettes IA — gratuit)</label>
+          <label class="text-xs font-bold text-slate-700 block">Clé API Mistral AI (Recettes IA)</label>
           <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
-            Cette clé permet à l'onglet <strong>Inspirations</strong> de vous proposer des recettes. Elle reste enregistrée <strong>uniquement sur cet appareil</strong>.
+            Cette clé permet à l'onglet <strong>Inspirations</strong> de vous proposer des recettes rapidement en français. Elle reste enregistrée <strong>uniquement sur cet appareil</strong>.
           </p>
           <ol class="text-[11px] text-slate-600 list-decimal list-inside mt-1.5 space-y-0.5">
-            <li>Allez sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-emerald-700 underline font-semibold">aistudio.google.com/apikey</a></li>
-            <li>Connectez-vous avec votre compte Google et cliquez sur <strong>« Create API key »</strong></li>
-            <li>Copiez la clé (qui commence par <code>AIza...</code>) et collez-la ci-dessous</li>
+            <li>Allez sur <a href="https://console.mistral.ai" target="_blank" rel="noopener" class="text-emerald-700 underline font-semibold">console.mistral.ai</a></li>
+            <li>Connectez-vous, ouvrez <strong>API Keys</strong> puis cliquez sur <strong>« Create new key »</strong></li>
+            <li>Copiez la clé générée et collez-la ci-dessous</li>
           </ol>
-          <input type="password" id="settingGeminiKey" placeholder="AIza..."
+          <input type="password" id="settingMistralKey" placeholder="Collez votre clé API Mistral..."
             class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
         </div>
       </div>
@@ -387,7 +387,7 @@
       if (wrap) wrap.title = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=28"></script>
-  <script src="app-ui.js?v=28"></script>
+  <script src="app-core.js?v=29"></script>
+  <script src="app-ui.js?v=29"></script>
 </body>
 </html>
