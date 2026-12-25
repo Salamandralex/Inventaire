@@ -4,9 +4,12 @@ var CACHE_KEY = "grocery_inventory_v21";
 var SHOPPING_CACHE_KEY = "grocery_shopping_v21";
 var RECIPES_CACHE_KEY = "grocery_recipes_v21";
 var DRIVES_KEY = "grocery_enabled_drives_v21";
-var GROQ_KEY_STORAGE = "grocery_groq_api_key";
+var MISTRAL_KEY_STORAGE = "grocery_mistral_api_key";
 
-var cachedGroqModels = null;
+var MISTRAL_MODELS = [
+  "mistral-small-latest",
+  "open-mistral-nemo"
+];
 
 var DRIVES = [
   { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
@@ -279,52 +282,9 @@ function fetchWithTimeout(url, options, timeoutMs) {
   return fetch(url, opts).finally(function() { clearTimeout(timer); });
 }
 
-/* ====== API GROQ (ULTRA-RAPIDE) ====== */
-function getAvailableGroqModels(apiKey) {
-  if (cachedGroqModels && cachedGroqModels.length > 0) {
-    return Promise.resolve(cachedGroqModels);
-  }
-  return fetchWithTimeout("https://api.groq.com/openai/v1/models", {
-    method: "GET",
-    headers: { "Authorization": "Bearer " + apiKey }
-  }, 10000)
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      if (data.error) throw new Error(data.error.message || "Clé Groq invalide ou erreur réseau.");
-      var raw = Array.isArray(data.data) ? data.data : [];
-      var usable = raw.map(function(m) { return String(m.id || ""); }).filter(function(id) {
-        var low = id.toLowerCase();
-        if (!low) return false;
-        if (/whisper|guard|tts|audio|embed|vision/.test(low)) return false;
-        return true;
-      });
-
-      usable.sort(function(a, b) {
-        var score = function(n) {
-          var l = n.toLowerCase();
-          var s = 0;
-          if (l.indexOf("llama-3.3-70b") !== -1) s += 100;
-          else if (l.indexOf("llama-3.1-8b-instant") !== -1) s += 90;
-          else if (l.indexOf("llama") !== -1) s += 70;
-          else if (l.indexOf("qwen") !== -1) s += 60;
-          else if (l.indexOf("gemma") !== -1) s += 50;
-          if (l.indexOf("instant") !== -1) s += 15;
-          if (l.indexOf("versatile") !== -1) s += 10;
-          return s;
-        };
-        return score(b) - score(a);
-      });
-
-      if (usable.length === 0) {
-        throw new Error("Aucun modèle texte Groq disponible pour cette clé.");
-      }
-      cachedGroqModels = usable.slice(0, 4);
-      return cachedGroqModels;
-    });
-}
-
-function callGroqWithModel(modelName, apiKey, promptText) {
-  return fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+/* ====== API MISTRAL AI ====== */
+function callMistralWithModel(modelName, apiKey, promptText) {
+  return fetchWithTimeout("https://api.mistral.ai/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -334,38 +294,38 @@ function callGroqWithModel(modelName, apiKey, promptText) {
       model: modelName,
       temperature: 0.7,
       messages: [
-        { role: "system", content: "Tu es un assistant cuisine français concis et pratique." },
+        { role: "system", content: "Tu es un assistant cuisine français concis et pratique. Quand on te demande du JSON, réponds uniquement avec du JSON valide sans texte autour." },
         { role: "user", content: promptText }
       ]
     })
   }, 20000)
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      if (data.error) throw new Error(data.error.message || "Erreur API Groq");
-      var text = data.choices && data.choices[0] && data.choices[0].message
-        ? data.choices[0].message.content : "";
-      if (!text) throw new Error("Réponse vide de l'IA.");
-      return text;
+    .then(function(r) {
+      return r.json().then(function(data) {
+        if (!r.ok || data.error || data.message) {
+          throw new Error((data.error && data.error.message) || data.message || ("Erreur HTTP " + r.status));
+        }
+        var text = data.choices && data.choices[0] && data.choices[0].message
+          ? data.choices[0].message.content : "";
+        if (!text) throw new Error("Réponse vide de l'IA.");
+        return text;
+      });
     });
 }
 
 function callGeminiApi(promptText) {
-  var apiKey = localStorage.getItem(GROQ_KEY_STORAGE) || localStorage.getItem("grocery_gemini_api_key") || "";
+  var apiKey = localStorage.getItem(MISTRAL_KEY_STORAGE) || localStorage.getItem("grocery_gemini_api_key") || "";
   if (!apiKey) {
-    return Promise.reject(new Error("Aucune clé API Groq configurée. Allez dans Paramètres pour la coller (commence par gsk_...)."));
+    return Promise.reject(new Error("Aucune clé API Mistral configurée. Allez dans Paramètres pour l'ajouter."));
   }
-  return getAvailableGroqModels(apiKey).then(function(models) {
-    function tryIndex(idx, lastErr) {
-      if (idx >= models.length) {
-        cachedGroqModels = null;
-        return Promise.reject(lastErr || new Error("Tous les modèles Groq sont temporairement indisponibles."));
-      }
-      var model = models[idx];
-      return callGroqWithModel(model, apiKey, promptText).catch(function(err) {
-        var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
-        return tryIndex(idx + 1, new Error(msg));
-      });
+  function tryIndex(idx, lastErr) {
+    if (idx >= MISTRAL_MODELS.length) {
+      return Promise.reject(lastErr || new Error("Tous les modèles Mistral sont temporairement indisponibles."));
     }
-    return tryIndex(0, null);
-  });
+    var model = MISTRAL_MODELS[idx];
+    return callMistralWithModel(model, apiKey, promptText).catch(function(err) {
+      var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
+      return tryIndex(idx + 1, new Error(msg));
+    });
+  }
+  return tryIndex(0, null);
 }
