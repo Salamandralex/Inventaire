@@ -323,19 +323,66 @@
         <div id="settingsDrivesList" class="grid grid-cols-2 gap-2"></div>
       </div>
 
-      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+      <!-- BLOC MULTI-IA (COURSE / CASCADE) -->
+      <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
         <div>
-          <label class="text-xs font-bold text-slate-700 block">Clé API OpenRouter (Recettes IA — gratuit)</label>
-          <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
-            Cette clé permet à l'onglet <strong>Inspirations</strong> d'utiliser le routeur automatique <code>openrouter/free</code> (sans nom de modèle à maintenir). Elle reste enregistrée <strong>uniquement sur cet appareil</strong>.
-          </p>
-          <ol class="text-[11px] text-slate-600 list-decimal list-inside mt-1.5 space-y-0.5">
-            <li>Allez sur <a href="https://openrouter.ai/keys" target="_blank" rel="noopener" class="text-emerald-700 underline font-semibold">openrouter.ai/keys</a></li>
-            <li>Connectez-vous et cliquez sur <strong>« Create API Key »</strong></li>
-            <li>Copiez la clé (qui commence par <code>sk-or-...</code>) et collez-la ci-dessous</li>
-          </ol>
-          <input type="password" id="settingOpenRouterKey" placeholder="sk-or-..."
-            class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
+          <label class="text-xs font-bold text-slate-700 block">🤖 Fournisseurs IA (Onglet Inspirations)</label>
+          <p class="text-[11px] text-slate-500 mt-0.5">Stockez vos 3 clés localement (sur cet appareil) et choisissez le mode d'appel.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-start gap-2 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
+            <input type="radio" name="aiMode" id="aiModeRace" value="race" class="mt-0.5 accent-emerald-700" />
+            <div>
+              <div class="text-xs font-bold text-slate-800">🏁 Mode Course</div>
+              <div class="text-[10px] text-slate-500 leading-tight">Lance les IA cochées en parallèle. La plus rapide gagne.</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
+            <input type="radio" name="aiMode" id="aiModeCascade" value="cascade" class="mt-0.5 accent-emerald-700" />
+            <div>
+              <div class="text-xs font-bold text-slate-800">🔁 Mode Cascade</div>
+              <div class="text-[10px] text-slate-500 leading-tight">Essaie Groq → Gemini → OpenRouter (0 gaspillage).</div>
+            </div>
+          </label>
+        </div>
+
+        <div class="space-y-2.5 pt-1">
+          <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1.5">
+            <label class="flex items-center justify-between text-xs font-bold text-slate-800 cursor-pointer">
+              <span class="flex items-center gap-2">
+                <input type="checkbox" id="aiEnableGroq" class="w-4 h-4 accent-emerald-700" />
+                <span>Groq</span>
+              </span>
+              <span class="text-[10px] font-semibold text-emerald-700">Ultra rapide</span>
+            </label>
+            <input type="password" id="settingGroqKey" placeholder="gsk_..."
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-slate-50 font-mono" />
+          </div>
+
+          <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1.5">
+            <label class="flex items-center justify-between text-xs font-bold text-slate-800 cursor-pointer">
+              <span class="flex items-center gap-2">
+                <input type="checkbox" id="aiEnableGemini" class="w-4 h-4 accent-emerald-700" />
+                <span>Gemini</span>
+              </span>
+              <span class="text-[10px] font-semibold text-sky-700">gemini-2.5-flash</span>
+            </label>
+            <input type="password" id="settingGeminiKey" placeholder="AIza..."
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-slate-50 font-mono" />
+          </div>
+
+          <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1.5">
+            <label class="flex items-center justify-between text-xs font-bold text-slate-800 cursor-pointer">
+              <span class="flex items-center gap-2">
+                <input type="checkbox" id="aiEnableOpenRouter" class="w-4 h-4 accent-emerald-700" />
+                <span>OpenRouter</span>
+              </span>
+              <span class="text-[10px] font-semibold text-amber-700">openrouter/free</span>
+            </label>
+            <input type="password" id="settingOpenRouterKey" placeholder="sk-or-..."
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-slate-50 font-mono" />
+          </div>
         </div>
       </div>
 
@@ -405,7 +452,7 @@
       if (wrap) wrap.title = "Err L" + line + ": " + msg;
     };
   </script>
-  <script src="app-core.js?v=31"></script>
-  <script src="app-ui.js?v=31"></script>
+  <script src="app-core.js?v=32"></script>
+  <script src="app-ui.js?v=32"></script>
 </body>
 </html>
