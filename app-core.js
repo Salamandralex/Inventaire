@@ -4,9 +4,9 @@ var CACHE_KEY = "grocery_inventory_v21";
 var SHOPPING_CACHE_KEY = "grocery_shopping_v21";
 var RECIPES_CACHE_KEY = "grocery_recipes_v21";
 var DRIVES_KEY = "grocery_enabled_drives_v21";
-var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
+var GROQ_KEY_STORAGE = "grocery_groq_api_key";
 
-var cachedGeminiModels = null;
+var cachedGroqModels = null;
 
 var DRIVES = [
   { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
@@ -274,88 +274,94 @@ function findMatchesByBarcode(code) {
 function fetchWithTimeout(url, options, timeoutMs) {
   if (typeof AbortController === "undefined") return fetch(url, options);
   var controller = new AbortController();
-  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 15000);
+  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 20000);
   var opts = Object.assign({}, options, { signal: controller.signal });
   return fetch(url, opts).finally(function() { clearTimeout(timer); });
 }
 
-/* ====== DÉTECTION AUTOMATIQUE DES MODÈLES GEMINI ====== */
-function getAvailableGeminiModels(apiKey) {
-  if (cachedGeminiModels && cachedGeminiModels.length > 0) {
-    return Promise.resolve(cachedGeminiModels);
+/* ====== API GROQ (ULTRA-RAPIDE) ====== */
+function getAvailableGroqModels(apiKey) {
+  if (cachedGroqModels && cachedGroqModels.length > 0) {
+    return Promise.resolve(cachedGroqModels);
   }
-  var url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey);
-  return fetchWithTimeout(url, { method: "GET" }, 10000)
+  return fetchWithTimeout("https://api.groq.com/openai/v1/models", {
+    method: "GET",
+    headers: { "Authorization": "Bearer " + apiKey }
+  }, 10000)
     .then(function(r) { return r.json(); })
     .then(function(data) {
-      if (data.error) throw new Error(data.error.message || "Erreur lors de la récupération des modèles Gemini.");
-      var raw = Array.isArray(data.models) ? data.models : [];
-      var usable = raw.filter(function(m) {
-        var methods = m.supportedGenerationMethods || [];
-        if (methods.indexOf("generateContent") === -1) return false;
-        var name = String(m.name || "").toLowerCase();
-        if (name.indexOf("gemini") === -1) return false;
-        if (/embedding|imagen|veo|tts|audio|live|aqa/.test(name)) return false;
+      if (data.error) throw new Error(data.error.message || "Clé Groq invalide ou erreur réseau.");
+      var raw = Array.isArray(data.data) ? data.data : [];
+      var usable = raw.map(function(m) { return String(m.id || ""); }).filter(function(id) {
+        var low = id.toLowerCase();
+        if (!low) return false;
+        if (/whisper|guard|tts|audio|embed|vision/.test(low)) return false;
         return true;
-      }).map(function(m) {
-        return String(m.name || "").replace(/^models\//, "");
       });
 
-      // Tri : modèles "flash" les plus récents en premier, puis flash-lite, puis autres
       usable.sort(function(a, b) {
         var score = function(n) {
+          var l = n.toLowerCase();
           var s = 0;
-          var ver = n.match(/gemini-(\d+(?:\.\d+)?)/);
-          if (ver) s += parseFloat(ver[1]) * 100;
-          if (n.indexOf("flash-lite") !== -1) s += 20;
-          else if (n.indexOf("flash") !== -1) s += 40;
-          else if (n.indexOf("pro") !== -1) s += 10;
-          if (n.indexOf("preview") !== -1 || n.indexOf("exp") !== -1) s -= 5;
+          if (l.indexOf("llama-3.3-70b") !== -1) s += 100;
+          else if (l.indexOf("llama-3.1-8b-instant") !== -1) s += 90;
+          else if (l.indexOf("llama") !== -1) s += 70;
+          else if (l.indexOf("qwen") !== -1) s += 60;
+          else if (l.indexOf("gemma") !== -1) s += 50;
+          if (l.indexOf("instant") !== -1) s += 15;
+          if (l.indexOf("versatile") !== -1) s += 10;
           return s;
         };
         return score(b) - score(a);
       });
 
       if (usable.length === 0) {
-        throw new Error("Aucun modèle Gemini compatible trouvé pour cette clé API.");
+        throw new Error("Aucun modèle texte Groq disponible pour cette clé.");
       }
-      cachedGeminiModels = usable.slice(0, 6);
-      return cachedGeminiModels;
+      cachedGroqModels = usable.slice(0, 4);
+      return cachedGroqModels;
     });
 }
 
-function callGeminiWithModel(modelName, apiKey, promptText) {
-  var url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + encodeURIComponent(apiKey);
-  return fetchWithTimeout(url, {
+function callGroqWithModel(modelName, apiKey, promptText) {
+  return fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + apiKey
+    },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: promptText }] }]
+      model: modelName,
+      temperature: 0.7,
+      messages: [
+        { role: "system", content: "Tu es un assistant cuisine français concis et pratique." },
+        { role: "user", content: promptText }
+      ]
     })
-  }, 15000)
+  }, 20000)
     .then(function(r) { return r.json(); })
     .then(function(data) {
-      if (data.error) throw new Error(data.error.message || "Erreur API Gemini");
-      var text = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts[0]
-        ? data.candidates[0].content.parts[0].text : "";
+      if (data.error) throw new Error(data.error.message || "Erreur API Groq");
+      var text = data.choices && data.choices[0] && data.choices[0].message
+        ? data.choices[0].message.content : "";
       if (!text) throw new Error("Réponse vide de l'IA.");
       return text;
     });
 }
 
 function callGeminiApi(promptText) {
-  var apiKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+  var apiKey = localStorage.getItem(GROQ_KEY_STORAGE) || localStorage.getItem("grocery_gemini_api_key") || "";
   if (!apiKey) {
-    return Promise.reject(new Error("Aucune clé API Gemini configurée. Allez dans Paramètres pour l'ajouter."));
+    return Promise.reject(new Error("Aucune clé API Groq configurée. Allez dans Paramètres pour la coller (commence par gsk_...)."));
   }
-  return getAvailableGeminiModels(apiKey).then(function(models) {
+  return getAvailableGroqModels(apiKey).then(function(models) {
     function tryIndex(idx, lastErr) {
       if (idx >= models.length) {
-        cachedGeminiModels = null;
-        return Promise.reject(lastErr || new Error("Tous les modèles IA sont temporairement indisponibles. Réessayez dans un instant."));
+        cachedGroqModels = null;
+        return Promise.reject(lastErr || new Error("Tous les modèles Groq sont temporairement indisponibles."));
       }
       var model = models[idx];
-      return callGeminiWithModel(model, apiKey, promptText).catch(function(err) {
+      return callGroqWithModel(model, apiKey, promptText).catch(function(err) {
         var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
         return tryIndex(idx + 1, new Error(msg));
       });
