@@ -73,7 +73,7 @@
     </div>
   </div>
 
-  <main class="flex-1 max-w-lg w-full mx-auto p-2.5 pb-24">
+  <main class="flex-1 max-w-lg w-full mx-auto p-2.5 pb-28">
     <!-- VUE 1 : INVENTAIRE -->
     <section id="viewInventory" class="flex items-start gap-2.5">
       <aside id="categoryRail" class="sticky top-[88px] w-[54px] shrink-0 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm flex flex-col gap-1 max-h-[calc(100vh-105px)] overflow-y-auto no-scrollbar"></aside>
@@ -217,11 +217,14 @@
     </section>
 
     <!-- VUE 3 : VALIDATION / CRÉATION / MODIFICATION -->
-    <section id="viewConfirm" class="hidden space-y-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+    <section id="viewConfirm" class="hidden space-y-4 bg-white p-4 pb-24 rounded-2xl border border-slate-200 shadow-sm">
       <div class="flex items-center gap-3">
         <img id="confirmProductImg" src="" alt="" class="hidden w-16 h-16 rounded-xl object-contain bg-slate-50 border shrink-0" />
         <div class="min-w-0 flex-1">
-          <span id="productFetchStatus" class="text-[11px] font-semibold text-emerald-700 block">Validation</span>
+          <div class="flex items-center justify-between gap-2">
+            <span id="productFetchStatus" class="text-[11px] font-semibold text-emerald-700 truncate">Validation</span>
+            <button type="button" id="btnConfirmOffModal" data-action="openConfirmOffModal" class="hidden px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold shrink-0 active:scale-95">ℹ️ Fiche OFF</button>
+          </div>
           <h2 id="formHeading" class="text-base font-bold truncate">Détails de l'article</h2>
         </div>
       </div>
@@ -309,10 +312,6 @@
           <button type="button" data-action="relDate" data-days="0" data-months="12" class="py-1.5 bg-white border rounded-lg text-xs font-semibold">+1 an</button>
           <input type="date" id="confirmExpiry" class="px-1 bg-white border rounded-lg text-[10px]" />
         </div>
-      </div>
-      <div class="flex gap-2">
-        <button type="button" data-action="home" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold">Annuler</button>
-        <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow">Enregistrer</button>
       </div>
     </section>
 
@@ -445,6 +444,7 @@
     </div>
   </div>
 
+  <!-- BOUTONS FLOTTANTS PAGE PRINCIPALE -->
   <div id="fabGroup" class="fixed bottom-5 right-5 flex items-center gap-2.5 z-20">
     <button type="button" data-action="manualAdd" class="bg-white text-emerald-800 border-2 border-emerald-700 font-bold px-4 py-3 rounded-full shadow-lg flex items-center gap-1.5 active:scale-95 transition">
       <span class="pointer-events-none">+ Manuel</span>
@@ -452,6 +452,14 @@
     <button type="button" data-action="scan" class="bg-emerald-700 text-white font-bold px-5 py-3.5 rounded-full shadow-lg flex items-center gap-1.5 active:scale-95 transition">
       <span class="pointer-events-none">+ Scanner</span>
     </button>
+  </div>
+
+  <!-- BOUTONS FLOTTANTS MODIFICATION / CRÉATION D'ARTICLE -->
+  <div id="confirmFabGroup" class="hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
+    <div class="max-w-lg mx-auto flex gap-2.5">
+      <button type="button" data-action="home" class="flex-1 py-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold active:scale-95 transition">Annuler</button>
+      <button type="button" data-action="save" class="flex-1 py-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shadow active:scale-95 transition">Enregistrer</button>
+    </div>
   </div>
 
   <script>
@@ -470,6 +478,6 @@
     }
   </script>
   <script src="app-core.js?v=33"></script>
-  <script src="app-ui.js?v=32"></script>
+  <script src="app-ui.js?v=34"></script>
 </body>
 </html>
