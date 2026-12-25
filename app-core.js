@@ -15,8 +15,10 @@ var AI_ENABLED_STORAGE = "inventaire_ai_enabled";
 var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 
 var CATEGORIES = [
+  { id: "frais", label: "Frais", icon: "🧈" },
   { id: "laitages", label: "Laitages", icon: "🥛" },
   { id: "fromages", label: "Fromages", icon: "🧀" },
+  { id: "desserts", label: "Desserts", icon: "🍮" },
   { id: "viande", label: "Viande", icon: "🥩" },
   { id: "poisson", label: "Poisson", icon: "🐟" },
   { id: "legumes", label: "Légumes", icon: "🥦" },
@@ -110,11 +112,13 @@ function detectCategoryFromOff(tags) {
   var joined = tags.join(" ").toLowerCase();
   if (/baby|bebe|infant|lait-infantile|petit-pot|couche/.test(joined)) return "bebe";
   if (/frozen|surgel|glace|ice-cream|icecream/.test(joined)) return "surgeles";
+  if (/dessert|pudding|flan|mousse|tiramisu|creme-dessert|compote|liègeois|liegeois/.test(joined)) return "desserts";
   if (/cheese|fromag|camembert|brie|emmental|comte|cheddar|mozzarella|feta|roquefort|chevre/.test(joined)) return "fromages";
   if (/dairy|laitier|yogurt|yaourt|milk|lait|butter|beurre|cream|creme|egg|oeuf|fromage-blanc|skyr/.test(joined)) return "laitages";
   if (/fish|poisson|seafood|crustace|shrimp|crevette|salmon|saumon|tuna|thon|sardine|mackerel|maquereau|mussel|moule/.test(joined)) return "poisson";
   if (/meat|viande|poultry|volaille|charcut|ham|jambon|sausage|sauciss|saucisson|bacon|lardons|beef|boeuf|pork|porc|chicken|poulet|turkey|dinde|lamb|agneau|duck|canard|steak/.test(joined)) return "viande";
-  if (/traiteur|frais|fresh|prepared|plat-prepare|salad|salade|taboule|houmous|quiche|pizza-fraiche/.test(joined)) return "traiteur";
+  if (/traiteur|prepared|plat-prepare|salad|salade|taboule|houmous|quiche|pizza-fraiche/.test(joined)) return "traiteur";
+  if (/^frais$|fresh|refrigerat|chilled/.test(joined)) return "frais";
   if (/vegetable|legume|tomato|tomate|potato|pomme-de-terre|onion|oignon|carrot|carotte|courgette|haricot|brocoli/.test(joined)) return "legumes";
   if (/fruit|pomme|banane|orange|fraise|poire|raisin|citron|mangue|ananas/.test(joined)) return "fruits";
   if (/beverage|boisson|water|eau|juice|jus|soda|coffee|cafe|tea|the|wine|vin|beer|biere|drink/.test(joined)) return "boissons";
@@ -136,7 +140,6 @@ function normalizeCategory(raw) {
     if (CATEGORIES[i].id === s) return s;
   }
 
-  if (s === "frais") return "traiteur";
   if (s === "charcuterie") return "viande";
   if (s === "cremerie" || s === "frais_cremerie") return "laitages";
   if (s === "viandes" || s === "viandes_poissons") return "viande";
