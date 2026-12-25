@@ -37,6 +37,12 @@ function switchView(id) {
     else confirmFab.classList.add("hidden");
   }
 
+  var settingsFab = document.getElementById("settingsFabGroup");
+  if (settingsFab) {
+    if (id === "viewSettings") settingsFab.classList.remove("hidden");
+    else settingsFab.classList.add("hidden");
+  }
+
   var banner = document.getElementById("alertBanner");
   if (banner && id !== "viewInventory") banner.classList.add("hidden");
 
@@ -660,10 +666,19 @@ function saveSettingsUrl() {
 
   FIREBASE_URL = raw;
   localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
+
+  var aiPayload = {
+    groqKey: groqKey,
+    geminiKey: gemKey,
+    openRouterKey: orKey,
+    enabled: aiEnabled,
+    mode: aiMode
+  };
+
   switchView("viewInventory");
   renderInventory();
   renderShoppingList();
-  syncFirebase(true);
+  writeAiSettings(aiPayload).then(function() { syncFirebase(true); });
 }
 
 function resetSettingsUrl() {
