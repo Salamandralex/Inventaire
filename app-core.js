@@ -7,10 +7,9 @@ var DRIVES_KEY = "grocery_enabled_drives_v21";
 var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
 
 var GEMINI_MODELS = [
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
   "gemini-3.8-flash",
-  "gemini-2.0-flash"
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite"
 ];
 
 var DRIVES = [
@@ -279,7 +278,7 @@ function findMatchesByBarcode(code) {
 function fetchWithTimeout(url, options, timeoutMs) {
   if (typeof AbortController === "undefined") return fetch(url, options);
   var controller = new AbortController();
-  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 10000);
+  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 15000);
   var opts = Object.assign({}, options, { signal: controller.signal });
   return fetch(url, opts).finally(function() { clearTimeout(timer); });
 }
@@ -292,7 +291,7 @@ function callGeminiWithModel(modelName, apiKey, promptText) {
     body: JSON.stringify({
       contents: [{ parts: [{ text: promptText }] }]
     })
-  }, 10000)
+  }, 15000)
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (data.error) throw new Error(data.error.message || "Erreur API Gemini");
@@ -310,11 +309,11 @@ function callGeminiApi(promptText) {
   }
   function tryIndex(idx, lastErr) {
     if (idx >= GEMINI_MODELS.length) {
-      return Promise.reject(lastErr || new Error("Tous les modèles IA sont temporairement indisponibles."));
+      return Promise.reject(lastErr || new Error("Tous les modèles IA sont temporairement indisponibles. Réessayez dans un instant."));
     }
     var model = GEMINI_MODELS[idx];
     return callGeminiWithModel(model, apiKey, promptText).catch(function(err) {
-      var msg = (err && err.name === "AbortError") ? "Délai dépassé" : (err.message || "");
+      var msg = (err && err.name === "AbortError") ? "Délai dépassé sur " + model : (err.message || "");
       return tryIndex(idx + 1, new Error(msg));
     });
   }
