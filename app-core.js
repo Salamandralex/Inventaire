@@ -20,13 +20,14 @@ var CATEGORIES = [
   { id: "poissons", label: "Poissons & Fruits de mer", icon: "🐟" },
   { id: "charcuterie", label: "Charcuterie", icon: "🥓" },
   { id: "fromages", label: "Fromages", icon: "🧀" },
+  { id: "frais", label: "Frais", icon: "❄️" },
   { id: "cremerie", label: "Crèmerie & Œufs", icon: "🥛" },
   { id: "boulangerie", label: "Boulangerie & Pains", icon: "🥖" },
   { id: "epicerie_salee", label: "Épicerie salée", icon: "🍝" },
   { id: "epicerie_sucree", label: "Épicerie sucrée", icon: "🍪" },
   { id: "aperitif", label: "Apéritif & Snacks", icon: "🥜" },
   { id: "condiments", label: "Condiments & Épices", icon: "🧂" },
-  { id: "surgeles", label: "Surgelés", icon: "❄️" },
+  { id: "surgeles", label: "Surgelés", icon: "🧊" },
   { id: "boissons", label: "Boissons", icon: "🥤" },
   { id: "hygiene_maison", label: "Hygiène & Maison", icon: "🧴" },
   { id: "autre", label: "Autres", icon: "📦" }
@@ -110,6 +111,7 @@ function detectCategoryFromOff(tags) {
   if (/frozen|surgel|glace|ice-cream|icecream/.test(joined)) return "surgeles";
   if (/charcut|ham|jambon|sausage|sauciss|saucisson|bacon|lardons|rillettes|pate|terrine|chorizo|cured-meat|cold-cut/.test(joined)) return "charcuterie";
   if (/cheese|fromag|camembert|brie|emmental|comte|cheddar|mozzarella|feta|roquefort|chevre/.test(joined)) return "fromages";
+  if (/^frais$|fresh|traiteur|refrigerat|chilled/.test(joined)) return "frais";
   if (/fish|poisson|seafood|crustace|shrimp|crevette|salmon|saumon|tuna|thon|sardine|mackerel|maquereau|mussel|moule/.test(joined)) return "poissons";
   if (/meat|viande|poultry|volaille|beef|boeuf|pork|porc|chicken|poulet|turkey|dinde|lamb|agneau|duck|canard|steak/.test(joined)) return "viandes";
   if (/dairy|laitier|yogurt|yaourt|milk|lait|butter|beurre|cream|creme|egg|oeuf|fromage-blanc|skyr/.test(joined)) return "cremerie";
