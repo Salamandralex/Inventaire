@@ -75,6 +75,14 @@ function addToShoppingList(name, barcode, category, brand) {
   writeShoppingItem(newItem);
 }
 
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 /* ====== POPUP FICHE PRODUIT (OPEN FOOD FACTS) ====== */
 function openProductModal(barcode) {
   var modal = document.getElementById("productModal");
@@ -106,16 +114,16 @@ function openProductModal(barcode) {
           html += '<div class="flex justify-center"><img src="' + img + '" alt="" class="max-h-40 rounded-xl object-contain border bg-slate-50 p-1" /></div>';
         }
         html += '<div class="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">';
-        if (brand) html += '<div><span class="font-bold text-slate-600">Marque :</span> ' + brand + '</div>';
-        if (qty) html += '<div><span class="font-bold text-slate-600">Format :</span> ' + qty + '</div>';
-        if (nutri) html += '<div><span class="font-bold text-slate-600">Nutri-Score :</span> <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">' + nutri + '</span></div>';
-        if (cats) html += '<div><span class="font-bold text-slate-600">Catégories :</span> ' + cats + '</div>';
-        html += '<div><span class="font-bold text-slate-600">Code EAN :</span> <span class="font-mono">' + barcode + '</span></div>';
+        if (brand) html += '<div><span class="font-bold text-slate-600">Marque :</span> ' + escapeHtml(brand) + '</div>';
+        if (qty) html += '<div><span class="font-bold text-slate-600">Format :</span> ' + escapeHtml(qty) + '</div>';
+        if (nutri) html += '<div><span class="font-bold text-slate-600">Nutri-Score :</span> <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">' + escapeHtml(nutri) + '</span></div>';
+        if (cats) html += '<div><span class="font-bold text-slate-600">Catégories :</span> ' + escapeHtml(cats) + '</div>';
+        html += '<div><span class="font-bold text-slate-600">Code EAN :</span> <span class="font-mono">' + escapeHtml(barcode) + '</span></div>';
         html += '</div>';
         contentEl.innerHTML = html;
       } else {
         titleEl.textContent = "Produit introuvable";
-        contentEl.innerHTML = '<div class="text-center py-4 text-slate-500">Aucune fiche trouvée pour le code ' + barcode + '.</div>';
+        contentEl.innerHTML = '<div class="text-center py-4 text-slate-500">Aucune fiche trouvée pour le code ' + escapeHtml(barcode) + '.</div>';
       }
     })
     .catch(function() {
@@ -127,6 +135,126 @@ function openProductModal(barcode) {
 function closeProductModal() {
   var modal = document.getElementById("productModal");
   if (modal) modal.classList.add("hidden");
+}
+
+/* ====== POPUP RECETTE (QUASI PLEINE PAGE + FORMATAGE PROPRE) ====== */
+var currentModalRecipe = null;
+
+function formatRecipeDetailsHtml(rawDetails) {
+  if (!rawDetails) return '<p class="text-slate-500 text-xs">Aucun détail disponible.</p>';
+  var text = String(rawDetails).replace(/```json|```/gi, "").trim();
+
+  // Tentative de parsing JSON si l'IA a répondu avec un objet structuré
+  var parsed = null;
+  if (text.charAt(0) === "{") {
+    try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
+  }
+
+  if (parsed && typeof parsed === "object") {
+    var html = "";
+    if (parsed.temps_portions || parsed.temps || parsed.portions) {
+      var tp = parsed.temps_portions || [parsed.temps, parsed.portions].filter(Boolean).join(" • ");
+      html += '<div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-emerald-900">⏱️ ' + escapeHtml(tp) + '</div>';
+    }
+    if (Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) {
+      html += '<div class="space-y-2">';
+      html += '<h4 class="text-xs font-extrabold uppercase tracking-wide text-slate-500">🥕 Ingrédients</h4>';
+      html += '<ul class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">';
+      for (var i = 0; i < parsed.ingredients.length; i++) {
+        html += '<li class="flex items-start gap-2 text-sm text-slate-800">' +
+          '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-2 shrink-0"></span>' +
+          '<span>' + escapeHtml(parsed.ingredients[i]) + '</span>' +
+        '</li>';
+      }
+      html += '</ul></div>';
+    }
+    if (Array.isArray(parsed.etapes) && parsed.etapes.length > 0) {
+      html += '<div class="space-y-2">';
+      html += '<h4 class="text-xs font-extrabold uppercase tracking-wide text-slate-500">👨‍🍳 Préparation</h4>';
+      html += '<ol class="space-y-2.5">';
+      for (var j = 0; j < parsed.etapes.length; j++) {
+        html += '<li class="flex items-start gap-3 bg-white border border-slate-200 rounded-xl p-3 shadow-sm">' +
+          '<span class="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">' + (j + 1) + '</span>' +
+          '<span class="text-sm leading-relaxed text-slate-800">' + escapeHtml(parsed.etapes[j]) + '</span>' +
+        '</li>';
+      }
+      html += '</ol></div>';
+    }
+    if (parsed.conseil || parsed.astuce) {
+      html += '<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900"><strong>💡 Astuce :</strong> ' + escapeHtml(parsed.conseil || parsed.astuce) + '</div>';
+    }
+    if (html) return html;
+  }
+
+  // Fallback si texte libre
+  return '<div class="whitespace-pre-wrap leading-relaxed text-sm text-slate-800 bg-slate-50 p-3.5 rounded-xl border border-slate-200">' + escapeHtml(text) + '</div>';
+}
+
+function openRecipeModal(rec, isSaved) {
+  var modal = document.getElementById("recipeModal");
+  var titleEl = document.getElementById("recipeModalTitle");
+  var subEl = document.getElementById("recipeModalSubtitle");
+  var bodyEl = document.getElementById("recipeModalBody");
+  var actionsEl = document.getElementById("recipeModalActions");
+  if (!modal || !rec) return;
+
+  currentModalRecipe = rec;
+  titleEl.textContent = rec.title || "Recette";
+  subEl.textContent = rec.summary || "";
+
+  var missing = Array.isArray(rec.missing) ? rec.missing : [];
+  var missingBanner = missing.length > 0
+    ? '<div class="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs font-semibold text-amber-800">🛒 Manque : ' + escapeHtml(missing.join(", ")) + '</div>'
+    : '<div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-800">✅ 100 % avec votre inventaire !</div>';
+
+  var actHtml = "";
+  if (!isSaved) {
+    actHtml += '<button type="button" data-action="modalSaveRecipe" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold active:scale-95">⭐ Sauvegarder</button>';
+  }
+  if (missing.length > 0) {
+    actHtml += '<button type="button" data-action="modalMissingToShop" class="px-3 py-2 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold active:scale-95">🛒 Manquants</button>';
+  }
+  actionsEl.innerHTML = actHtml;
+
+  modal.classList.remove("hidden");
+
+  if (rec.details) {
+    bodyEl.innerHTML = missingBanner + formatRecipeDetailsHtml(rec.details);
+    return;
+  }
+
+  bodyEl.innerHTML = missingBanner + '<div class="text-center py-10 text-slate-500 text-sm">🍳 Rédaction de la recette en cours...</div>';
+
+  var prompt = "Donne la recette complète en français pour \"" + rec.title + "\". " +
+    "Ingrédients disponibles : " + (rec.used || []).join(", ") + ". " +
+    "Ingrédients manquants estimés : " + missing.join(", ") + ". " +
+    "Réponds UNIQUEMENT avec un objet JSON valide (sans texte autour ni balises markdown), au format : " +
+    '{"temps_portions":"Préparation : X min | Cuisson : Y min | Portions : Z personnes","ingredients":["Ingrédient : quantité"],"etapes":["Étape 1...","Étape 2..."],"conseil":"Optionnel"}';
+
+  callGeminiApi(prompt)
+    .then(function(raw) {
+      rec.details = raw.trim();
+      if (currentModalRecipe === rec) {
+        bodyEl.innerHTML = missingBanner + formatRecipeDetailsHtml(rec.details);
+      }
+      if (isSaved) {
+        localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
+        writeSavedRecipe(rec);
+      }
+      renderIdeasResults();
+      renderSavedRecipes();
+    })
+    .catch(function(err) {
+      if (currentModalRecipe === rec) {
+        bodyEl.innerHTML = missingBanner + '<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs">Erreur : ' + escapeHtml(err.message) + '</div>';
+      }
+    });
+}
+
+function closeRecipeModal() {
+  var modal = document.getElementById("recipeModal");
+  if (modal) modal.classList.add("hidden");
+  currentModalRecipe = null;
 }
 
 function renderShoppingList() {
@@ -203,7 +331,7 @@ function copyShoppingListText() {
   } else { prompt("Copiez cette liste :", text); }
 }
 
-/* ====== INSPIRATIONS & RECETTES IA (v30) ====== */
+/* ====== INSPIRATIONS & RECETTES IA (v31) ====== */
 var excludedIdeaTitles = [];
 
 function renderIdeasView() {
@@ -392,38 +520,19 @@ function renderIdeasResults() {
     html +=
       '<div class="bg-white p-3.5 rounded-2xl border ' + (i === 0 ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200') + ' shadow-sm space-y-2">' +
         '<div class="flex items-start justify-between gap-2">' +
-          '<div class="font-bold text-sm text-slate-900">' + rec.title + '</div>' +
+          '<div class="font-bold text-sm text-slate-900">' + escapeHtml(rec.title) + '</div>' +
           (i === 0 ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">100% stock</span>' : '') +
         '</div>' +
-        '<p class="text-xs text-slate-600">' + rec.summary + '</p>' +
-        '<div class="text-[11px] font-semibold ' + (rec.missing.length > 0 ? 'text-amber-700' : 'text-emerald-700') + '">' + missingTxt + '</div>' +
-        (rec.details ? '<div class="text-xs text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + rec.details + '</div>' : '') +
+        '<p class="text-xs text-slate-600">' + escapeHtml(rec.summary) + '</p>' +
+        '<div class="text-[11px] font-semibold ' + (rec.missing.length > 0 ? 'text-amber-700' : 'text-emerald-700') + '">' + escapeHtml(missingTxt) + '</div>' +
         '<div class="flex items-center gap-1.5 flex-wrap pt-1">' +
-          (!rec.details ? '<button type="button" data-action="detailIdea" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold active:scale-95">📖 Voir la recette</button>' : '') +
+          '<button type="button" data-action="detailIdea" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold active:scale-95">📖 Voir la recette</button>' +
           '<button type="button" data-action="saveIdea" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold active:scale-95">⭐ Sauvegarder</button>' +
           (rec.missing.length > 0 ? '<button type="button" data-action="ideaMissingToShop" data-idx="' + i + '" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold active:scale-95">🛒 Manquants</button>' : '') +
         '</div>' +
       '</div>';
   }
   list.innerHTML = html;
-}
-
-function detailRecipeObject(rec, onDone) {
-  setIdeasStatus("Rédaction de la recette \"" + rec.title + "\"...", false);
-  var prompt = "Détaille en français la recette \"" + rec.title + "\". " +
-    "Ingrédients disponibles : " + (rec.used || []).join(", ") + ". " +
-    "Ingrédients manquants estimés : " + (rec.missing || []).join(", ") + ". " +
-    "Donne de façon concise et claire : 1) Temps & portions, 2) Ingrédients avec quantités, 3) Étapes numérotées.";
-
-  callGeminiApi(prompt)
-    .then(function(text) {
-      rec.details = text.trim();
-      setIdeasStatus("", false);
-      onDone();
-    })
-    .catch(function(err) {
-      setIdeasStatus("Erreur : " + err.message, true);
-    });
 }
 
 function saveRecipeToCarnet(rec) {
@@ -459,13 +568,12 @@ function renderSavedRecipes() {
     html +=
       '<div class="bg-white p-3.5 rounded-2xl border border-amber-200 shadow-sm space-y-2">' +
         '<div class="flex items-start justify-between gap-2">' +
-          '<div class="font-bold text-sm text-slate-900">' + r.title + '</div>' +
+          '<div class="font-bold text-sm text-slate-900">' + escapeHtml(r.title) + '</div>' +
           '<button type="button" data-action="deleteSavedRec" data-id="' + r.id + '" class="text-slate-400 hover:text-red-600 text-sm font-bold px-1">×</button>' +
         '</div>' +
-        (r.summary ? '<p class="text-xs text-slate-600">' + r.summary + '</p>' : '') +
-        (r.details ? '<div class="text-xs text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + r.details + '</div>' : '') +
+        (r.summary ? '<p class="text-xs text-slate-600">' + escapeHtml(r.summary) + '</p>' : '') +
         '<div class="flex items-center gap-1.5 flex-wrap pt-1">' +
-          (!r.details ? '<button type="button" data-action="detailSavedRec" data-id="' + r.id + '" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold active:scale-95">📖 Détailler</button>' : '') +
+          '<button type="button" data-action="detailSavedRec" data-id="' + r.id + '" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold active:scale-95">📖 Ouvrir la recette</button>' +
           (missing.length > 0 ? '<button type="button" data-action="savedMissingToShop" data-id="' + r.id + '" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold active:scale-95">🛒 Ajouter manquants (' + missing.length + ')</button>' : '') +
         '</div>' +
       '</div>';
@@ -956,6 +1064,19 @@ document.addEventListener("click", function(e) {
   else if (act === "closeModalBackdrop") {
     if (e.target.id === "productModal") closeProductModal();
   }
+  else if (act === "closeRecipeModal") { closeRecipeModal(); }
+  else if (act === "closeRecipeModalBackdrop") {
+    if (e.target.id === "recipeModal") closeRecipeModal();
+  }
+  else if (act === "modalSaveRecipe") {
+    if (currentModalRecipe) { saveRecipeToCarnet(currentModalRecipe); alert("Enregistré dans vos recettes sauvegardées !"); }
+  }
+  else if (act === "modalMissingToShop") {
+    if (currentModalRecipe && Array.isArray(currentModalRecipe.missing)) {
+      currentModalRecipe.missing.forEach(function(m) { addToShoppingList(m, "", "autre", ""); });
+      alert("Ingrédients manquants ajoutés à la liste de courses !");
+    }
+  }
   else if (act === "sync") syncFirebase(true);
   else if (act === "tab") {
     var t = btn.getAttribute("data-val");
@@ -995,7 +1116,7 @@ document.addEventListener("click", function(e) {
   else if (act === "generateMoreIdeas") generateRecipeIdeas(true);
   else if (act === "detailIdea") {
     var rIdx = parseInt(btn.getAttribute("data-idx"), 10);
-    if (generatedIdeas[rIdx]) detailRecipeObject(generatedIdeas[rIdx], renderIdeasResults);
+    if (generatedIdeas[rIdx]) openRecipeModal(generatedIdeas[rIdx], false);
   }
   else if (act === "saveIdea") {
     var sIdx = parseInt(btn.getAttribute("data-idx"), 10);
@@ -1012,13 +1133,7 @@ document.addEventListener("click", function(e) {
     var rid = btn.getAttribute("data-id");
     for (var r = 0; r < savedRecipes.length; r++) {
       if (savedRecipes[r].id === rid) {
-        (function(recObj) {
-          detailRecipeObject(recObj, function() {
-            localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
-            renderSavedRecipes();
-            writeSavedRecipe(recObj);
-          });
-        })(savedRecipes[r]);
+        openRecipeModal(savedRecipes[r], true);
         break;
       }
     }
