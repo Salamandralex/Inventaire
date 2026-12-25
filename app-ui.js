@@ -203,7 +203,9 @@ function copyShoppingListText() {
   } else { prompt("Copiez cette liste :", text); }
 }
 
-/* ====== INSPIRATIONS & RECETTES IA ====== */
+/* ====== INSPIRATIONS & RECETTES IA (v24) ====== */
+var excludedIdeaTitles = [];
+
 function renderIdeasView() {
   var ingEl = document.getElementById("ideasIngredientsList");
   if (!ingEl) return;
@@ -219,22 +221,91 @@ function renderIdeasView() {
     ingEl.innerHTML = '<p class="text-xs text-slate-500">Aucun article en inventaire.</p>';
   } else {
     var seen = {};
-    var html = "";
+    var prioItems = [];
+    var byCat = {};
+
     for (var i = 0; i < sorted.length; i++) {
       var it = sorted[i];
       var key = it.name.toLowerCase().trim();
       if (seen[key]) continue;
       seen[key] = true;
-      var selected = selectedIdeaIngredients.indexOf(it.name) !== -1;
+
       var isPrio = (it.openedEntries.length > 0 || getItemEffectiveDays(it) <= 3);
-      var cls = selected
-        ? "px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-700 text-white border border-emerald-700"
-        : (isPrio ? "px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300" : "px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300");
-      html += '<button type="button" data-action="toggleIdeaIng" data-val="' + it.name.replace(/"/g, "&quot;") + '" class="' + cls + '">' +
-        (isPrio && !selected ? "🔥 " : "") + it.name + '</button>';
+      if (isPrio) {
+        prioItems.push(it);
+      } else {
+        var cid = it.category || "autre";
+        if (!byCat[cid]) byCat[cid] = [];
+        byCat[cid].push(it);
+      }
     }
+
+    var html = "";
+
+    // 1. TOP LIST : ARTICLES PRIORITAIRES (entamés ou DLC/DLUO <= 3j)
+    if (prioItems.length > 0) {
+      html += '<div class="space-y-1.5">';
+      html += '<div class="text-[10px] font-extrabold uppercase tracking-wide text-amber-800 flex items-center gap-1">🔥 Prioritaires (entamés / DLC courte)</div>';
+      html += '<div class="flex flex-wrap gap-1.5">';
+      for (var p = 0; p < prioItems.length; p++) {
+        var pit = prioItems[p];
+        var pCat = getCategoryObj(pit.category || "autre");
+        var pSel = selectedIdeaIngredients.indexOf(pit.name) !== -1;
+        var pCls = pSel
+          ? "px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-700 text-white border border-emerald-700 flex items-center gap-1"
+          : "px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300 flex items-center gap-1";
+        html += '<button type="button" data-action="toggleIdeaIng" data-val="' + pit.name.replace(/"/g, "&quot;") + '" class="' + pCls + '">' +
+          '<span>' + (pSel ? '✓' : '🔥') + '</span>' +
+          '<span>' + pCat.icon + '</span>' +
+          '<span>' + pit.name + '</span>' +
+        '</button>';
+      }
+      html += '</div></div>';
+    }
+
+    // 2. AUTRES ARTICLES CLASSÉS PAR CATÉGORIES
+    for (var c = 0; c < CATEGORIES.length; c++) {
+      var cat = CATEGORIES[c];
+      var list = byCat[cat.id];
+      if (!list || list.length === 0) continue;
+
+      html += '<div class="space-y-1 pt-1 border-t border-slate-100">';
+      html += '<div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">' + cat.icon + ' ' + cat.label + '</div>';
+      html += '<div class="flex flex-wrap gap-1.5">';
+      for (var j = 0; j < list.length; j++) {
+        var cit = list[j];
+        var cSel = selectedIdeaIngredients.indexOf(cit.name) !== -1;
+        var cCls = cSel
+          ? "px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-700 text-white border border-emerald-700"
+          : "px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300";
+        html += '<button type="button" data-action="toggleIdeaIng" data-val="' + cit.name.replace(/"/g, "&quot;") + '" class="' + cCls + '">' +
+          (cSel ? '✓ ' : '') + cit.name + '</button>';
+      }
+      html += '</div></div>';
+    }
+
     ingEl.innerHTML = html;
   }
+
+  // RAPPEL DES INGRÉDIENTS SÉLECTIONNÉS
+  var sumWrap = document.getElementById("ideasSelectedSummary");
+  var tagsEl = document.getElementById("ideasSelectedTags");
+  if (sumWrap && tagsEl) {
+    if (selectedIdeaIngredients.length === 0) {
+      sumWrap.classList.add("hidden");
+      tagsEl.innerHTML = "";
+    } else {
+      sumWrap.classList.remove("hidden");
+      var tHtml = "";
+      for (var s = 0; s < selectedIdeaIngredients.length; s++) {
+        var sName = selectedIdeaIngredients[s];
+        tHtml += '<button type="button" data-action="toggleIdeaIng" data-val="' + sName.replace(/"/g, "&quot;") + '" class="px-2 py-0.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-[11px] font-bold flex items-center gap-1">' +
+          '<span>' + sName + '</span><span class="text-emerald-500">×</span></button>';
+      }
+      tagsEl.innerHTML = tHtml;
+    }
+  }
+
   renderIdeasResults();
   renderSavedRecipes();
 }
@@ -250,19 +321,37 @@ function setIdeasStatus(msg, isErr) {
   el.textContent = msg;
 }
 
-function generateRecipeIdeas() {
+function generateRecipeIdeas(loadMore) {
   if (selectedIdeaIngredients.length === 0) {
     return alert("Sélectionnez au moins un ingrédient ci-dessus.");
   }
+  if (!loadMore) {
+    excludedIdeaTitles = [];
+  } else {
+    for (var i = 0; i < generatedIdeas.length; i++) {
+      if (excludedIdeaTitles.indexOf(generatedIdeas[i].title) === -1) {
+        excludedIdeaTitles.push(generatedIdeas[i].title);
+      }
+    }
+  }
+
   var extra = document.getElementById("ideasExtraNotes").value.trim();
   var btn = document.getElementById("btnGenerateIdeas");
-  btn.disabled = true;
-  setIdeasStatus("Recherche de 4 idées courtes...", false);
+  var btnMore = document.getElementById("btnMoreIdeas");
+  if (btn) btn.disabled = true;
+  if (btnMore) btnMore.disabled = true;
+  setIdeasStatus(loadMore ? "Recherche de 4 nouvelles idées..." : "Recherche de 4 idées courtes...", false);
+
+  var excludeTxt = excludedIdeaTitles.length > 0
+    ? (" Ne propose AUCUNE de ces recettes déjà vues : " + excludedIdeaTitles.join(", ") + ".")
+    : "";
 
   var prompt = "Tu es un assistant cuisine français. Avec ces ingrédients disponibles : " + selectedIdeaIngredients.join(", ") +
     (extra ? (". Contrainte/envie : " + extra) : "") +
-    ". Propose exactement 4 idées de recettes courtes (sans détailler les étapes). " +
-    "Réponds UNIQUEMENT avec un tableau JSON valide (sans texte autour ni balises markdown), au format : " +
+    ". Propose exactement 4 idées de recettes courtes (sans détailler les étapes)." +
+    " IMPORTANT : la TOUTE PREMIÈRE recette (index 0) doit être réalisable UNIQUEMENT avec les ingrédients de ma liste (plus éventuellement sel, poivre, eau, huile de base), donc son tableau \"missing\" doit être strictement vide []." +
+    excludeTxt +
+    " Réponds UNIQUEMENT avec un tableau JSON valide (sans texte autour ni balises markdown), au format : " +
     '[{"title":"Nom","summary":"1 phrase courte","used":["ingrédient1"],"missing":["ingrédient manquant éventuel"]}]';
 
   callGeminiApi(prompt)
@@ -276,7 +365,7 @@ function generateRecipeIdeas() {
           title: it.title || "Recette",
           summary: it.summary || "",
           used: Array.isArray(it.used) ? it.used : [],
-          missing: Array.isArray(it.missing) ? it.missing : [],
+          missing: (idx === 0) ? [] : (Array.isArray(it.missing) ? it.missing : []),
           details: ""
         };
       });
@@ -286,7 +375,10 @@ function generateRecipeIdeas() {
     .catch(function(err) {
       setIdeasStatus("Erreur : " + err.message, true);
     })
-    .finally(function() { btn.disabled = false; });
+    .finally(function() {
+      if (btn) btn.disabled = false;
+      if (btnMore) btnMore.disabled = false;
+    });
 }
 
 function renderIdeasResults() {
@@ -299,10 +391,13 @@ function renderIdeasResults() {
   var html = "";
   for (var i = 0; i < generatedIdeas.length; i++) {
     var rec = generatedIdeas[i];
-    var missingTxt = rec.missing.length > 0 ? ("Manque : " + rec.missing.join(", ")) : "Tous les ingrédients principaux en stock !";
+    var missingTxt = rec.missing.length > 0 ? ("Manque : " + rec.missing.join(", ")) : "✅ 100 % avec votre inventaire !";
     html +=
-      '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">' +
-        '<div class="font-bold text-sm text-slate-900">' + rec.title + '</div>' +
+      '<div class="bg-white p-3.5 rounded-2xl border ' + (i === 0 ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200') + ' shadow-sm space-y-2">' +
+        '<div class="flex items-start justify-between gap-2">' +
+          '<div class="font-bold text-sm text-slate-900">' + rec.title + '</div>' +
+          (i === 0 ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">100% stock</span>' : '') +
+        '</div>' +
         '<p class="text-xs text-slate-600">' + rec.summary + '</p>' +
         '<div class="text-[11px] font-semibold ' + (rec.missing.length > 0 ? 'text-amber-700' : 'text-emerald-700') + '">' + missingTxt + '</div>' +
         (rec.details ? '<div class="text-xs text-slate-800 whitespace-pre-wrap bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + rec.details + '</div>' : '') +
@@ -899,7 +994,8 @@ document.addEventListener("click", function(e) {
     renderIdeasView();
   }
   else if (act === "clearIdeasSelection") { selectedIdeaIngredients = []; renderIdeasView(); }
-  else if (act === "generateIdeas") generateRecipeIdeas();
+  else if (act === "generateIdeas") generateRecipeIdeas(false);
+  else if (act === "generateMoreIdeas") generateRecipeIdeas(true);
   else if (act === "detailIdea") {
     var rIdx = parseInt(btn.getAttribute("data-idx"), 10);
     if (generatedIdeas[rIdx]) detailRecipeObject(generatedIdeas[rIdx], renderIdeasResults);
