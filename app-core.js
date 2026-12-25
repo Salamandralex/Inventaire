@@ -1,444 +1,479 @@
-var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
-var DB_URL_STORAGE_KEY = "grocery_firebase_url_v21";
-var CACHE_KEY = "grocery_inventory_v21";
-var SHOPPING_CACHE_KEY = "grocery_shopping_v21";
-var RECIPES_CACHE_KEY = "grocery_recipes_v21";
-var DRIVES_KEY = "grocery_enabled_drives_v21";
+var DEFAULT_FIREBASE_URL = "https://frigo-5cc8a-default-rtdb.europe-west1.firebasedatabase.app";
+var DB_URL_STORAGE_KEY = "inventaire_firebase_url";
+var CACHE_KEY = "inventaire_courses_cache";
+var SHOPPING_CACHE_KEY = "inventaire_shopping_cache";
+var RECIPES_CACHE_KEY = "inventaire_recipes_cache";
+var DRIVES_KEY = "inventaire_enabled_drives";
 
-// Stockage Multi-IA
-var OPENROUTER_KEY_STORAGE = "grocery_openrouter_api_key";
-var GROQ_KEY_STORAGE = "grocery_groq_api_key";
-var GEMINI_KEY_STORAGE = "grocery_gemini_api_key";
-var AI_MODE_STORAGE = "grocery_ai_mode"; // "race" | "cascade"
-var AI_ENABLED_STORAGE = "grocery_ai_enabled"; // JSON: ["groq","gemini","openrouter"]
+/* Clés Multi-IA & réglages */
+var GROQ_KEY_STORAGE = "inventaire_groq_key";
+var GEMINI_KEY_STORAGE = "inventaire_gemini_key";
+var OPENROUTER_KEY_STORAGE = "inventaire_openrouter_key";
+var AI_MODE_STORAGE = "inventaire_ai_mode";
+var AI_ENABLED_STORAGE = "inventaire_ai_enabled";
 
-var DRIVES = [
-  { id: "carrefour",   label: "Carrefour",   url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
-  { id: "leclerc",     label: "E.Leclerc",   url: function(q) { return "https://www.leclercdrive.fr/recherche.aspx?TexteRecherche=" + encodeURIComponent(q); } },
-  { id: "auchan",      label: "Auchan",      url: function(q) { return "https://www.auchan.fr/recherche?text=" + encodeURIComponent(q); } },
-  { id: "intermarche", label: "Intermarché", url: function(q) { return "https://www.intermarche.com/recherche/" + encodeURIComponent(q); } },
-  { id: "coursesu",    label: "Courses U",   url: function(q) { return "https://www.coursesu.com/recherche?q=" + encodeURIComponent(q); } },
-  { id: "chronodrive", label: "Chronodrive", url: function(q) { return "https://www.chronodrive.com/search?text=" + encodeURIComponent(q); } },
-  { id: "monoprix",    label: "Monoprix",    url: function(q) { return "https://courses.monoprix.fr/search?q=" + encodeURIComponent(q); } },
-  { id: "picard",      label: "Picard",      url: function(q) { return "https://www.picard.fr/recherche?q=" + encodeURIComponent(q); } }
-];
+var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
 
 var CATEGORIES = [
-  { id: "frais",       label: "Frais",       icon: "🥬" },
-  { id: "laitages",    label: "Laitages",    icon: "🥛" },
-  { id: "desserts",    label: "Desserts",    icon: "🍮" },
-  { id: "fromages",    label: "Fromages",    icon: "🧀" },
-  { id: "charcuterie", label: "Charcuterie", icon: "🥓" },
-  { id: "viande",      label: "Viande",      icon: "🥩" },
-  { id: "poisson",     label: "Poisson",     icon: "🐟" },
-  { id: "legumes",     label: "Légumes",     icon: "🥦" },
-  { id: "fruits",      label: "Fruits",      icon: "🍎" },
-  { id: "traiteur",    label: "Traiteur",    icon: "🥗" },
-  { id: "surgeles",    label: "Surgelés",    icon: "❄️" },
+  { id: "fruits_legumes", label: "Fruits & Légumes", icon: "🥬" },
+  { id: "viandes_poissons", label: "Viandes & Poissons", icon: "🥩" },
+  { id: "frais_cremerie", label: "Frais & Crèmerie", icon: "🧀" },
+  { id: "epicerie_salee", label: "Épicerie salée", icon: "🍝" },
+  { id: "epicerie_sucree", label: "Épicerie sucrée", icon: "🍪" },
+  { id: "surgeles", label: "Surgelés", icon: "❄️" },
+  { id: "boissons", label: "Boissons", icon: "🥤" },
   { id: "boulangerie", label: "Boulangerie", icon: "🥖" },
-  { id: "sale",        label: "Ép. salée",   icon: "🍝" },
-  { id: "sucre",       label: "Ép. sucrée",  icon: "🍪" },
-  { id: "snacks",      label: "Apéro",       icon: "🍿" },
-  { id: "boissons",    label: "Boissons",    icon: "🥤" },
-  { id: "bebe",        label: "Bébé",        icon: "🍼" },
-  { id: "maison",      label: "Maison",      icon: "🧼" },
-  { id: "autre",       label: "À classer",   icon: "📦" }
+  { id: "hygiene_maison", label: "Hygiène & Maison", icon: "🧴" },
+  { id: "autre", label: "Autres", icon: "📦" }
 ];
 
-var FIREBASE_URL = (localStorage.getItem(DB_URL_STORAGE_KEY) || localStorage.getItem("grocery_firebase_url_v20") || DEFAULT_FIREBASE_URL).replace(/\/+$/, "");
+var DRIVES = [
+  { id: "auchan", label: "Auchan", url: function(q) { return "https://www.auchan.fr/recherche?text=" + encodeURIComponent(q); } },
+  { id: "carrefour", label: "Carrefour", url: function(q) { return "https://www.carrefour.fr/s?q=" + encodeURIComponent(q); } },
+  { id: "leclerc", label: "Leclerc", url: function(q) { return "https://www.e.leclerc/recherche?q=" + encodeURIComponent(q); } },
+  { id: "intermarche", label: "Intermarché", url: function(q) { return "https://www.intermarche.com/recherche/" + encodeURIComponent(q); } },
+  { id: "u", label: "Courses U", url: function(q) { return "https://www.coursesu.com/recherche?q=" + encodeURIComponent(q); } },
+  { id: "monoprix", label: "Monoprix", url: function(q) { return "https://www.monoprix.fr/courses/search/" + encodeURIComponent(q); } },
+  { id: "chronodrive", label: "Chronodrive", url: function(q) { return "https://www.chronodrive.com/recherche/" + encodeURIComponent(q); } },
+  { id: "picard", label: "Picard", url: function(q) { return "https://www.picard.fr/recherche?q=" + encodeURIComponent(q); } }
+];
+
 var inventory = [];
 var shoppingList = [];
 var savedRecipes = [];
-var generatedIdeas = [];
+var enabledDrives = ["auchan", "carrefour", "leclerc"];
 var selectedIdeaIngredients = [];
-var enabledDrives = ["carrefour"];
+var generatedIdeas = [];
+
 var currentFilter = "all";
 var currentCategory = "all";
 var formCategory = "autre";
-var activeStream = null;
-var scanTimer = null;
+var dateType = "DLC";
 var scannedCode = "";
 var productImg = "";
-var dateType = "DLC";
 var editingItemId = null;
 var matchedTemplate = null;
 var formOpenedEntries = [];
+var activeStream = null;
+var scanTimer = null;
 var isWriting = false;
 
-try { inventory = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); } catch (e) { inventory = []; }
-try { shoppingList = JSON.parse(localStorage.getItem(SHOPPING_CACHE_KEY) || "[]"); } catch (e) { shoppingList = []; }
-try { savedRecipes = JSON.parse(localStorage.getItem(RECIPES_CACHE_KEY) || "[]"); } catch (e) { savedRecipes = []; }
 try {
-  var savedDrives = JSON.parse(localStorage.getItem(DRIVES_KEY) || localStorage.getItem("grocery_enabled_drives_v20") || "null");
-  if (Array.isArray(savedDrives) && savedDrives.length > 0) enabledDrives = savedDrives;
+  var cached = localStorage.getItem(CACHE_KEY);
+  if (cached) inventory = JSON.parse(cached) || [];
 } catch (e) {}
 
-function getCategoryObj(catId) {
+try {
+  var cachedShop = localStorage.getItem(SHOPPING_CACHE_KEY);
+  if (cachedShop) shoppingList = JSON.parse(cachedShop) || [];
+} catch (e) {}
+
+try {
+  var cachedRec = localStorage.getItem(RECIPES_CACHE_KEY);
+  if (cachedRec) savedRecipes = JSON.parse(cachedRec) || [];
+} catch (e) {}
+
+try {
+  var cachedDrives = localStorage.getItem(DRIVES_KEY);
+  if (cachedDrives) {
+    var parsedDrives = JSON.parse(cachedDrives);
+    if (Array.isArray(parsedDrives)) enabledDrives = parsedDrives;
+  }
+} catch (e) {}
+
+function getAiEnabledProviders() {
+  try {
+    var raw = localStorage.getItem(AI_ENABLED_STORAGE);
+    if (raw) {
+      var arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return arr;
+    }
+  } catch (e) {}
+  return ["groq", "gemini", "openrouter"];
+}
+
+function getCategoryObj(id) {
   for (var i = 0; i < CATEGORIES.length; i++) {
-    if (CATEGORIES[i].id === catId) return CATEGORIES[i];
+    if (CATEGORIES[i].id === id) return CATEGORIES[i];
   }
   return CATEGORIES[CATEGORIES.length - 1];
 }
 
 function detectCategoryFromOff(tags) {
-  if (!tags || !Array.isArray(tags)) return "autre";
+  if (!tags || !tags.length) return "autre";
   var joined = tags.join(" ").toLowerCase();
-  if (/baby|infant|lait-infantile|bebe|bledina|gallia/.test(joined)) return "bebe";
-  if (/frozen|surgele|ice-cream|glace|sorbet/.test(joined)) return "surgeles";
-  if (/cleaning|detergent|hygiene|soap|savon|shampoo|toothpaste|lessive|maison/.test(joined)) return "maison";
-  if (/fish|seafood|poisson|saumon|salmon|thon|tuna|shrimp|crevette|sardine|moule|surimi/.test(joined)) return "poisson";
-  if (/charcuterie|bacon|ham|jambon|lardon|saucisson|sausage|saucisse|rillette|pate|terrine|chorizo|salami|mortadelle|rosette|coppa|pancetta|allumette/.test(joined)) return "charcuterie";
-  if (/meat|poultry|chicken|poulet|beef|boeuf|pork|porc|dinde|turkey|duck|canard|veal|veau|lamb|agneau|steak|escalope|viande/.test(joined)) return "viande";
-  if (/cheese|fromage|camembert|comte|gruyere|emmental|mozzarella|chevre|rocquefort|brie|feta|parmesan|raclette/.test(joined)) return "fromages";
-  if (/dessert|liegeois|mousse|flan|tiramisu|creme-dessert|dairy-dessert|riz-au-lait|ile-flottante|profiterole|eclair|tartelette|panna-cotta|pudding/.test(joined)) return "desserts";
-  if (/yogurt|yaourt|cream|creme|butter|beurre|dairy|laitier|fromage-blanc|petit-suisse|egg|oeuf|margarine|kefir|skyr/.test(joined)) return "laitages";
-  if (/prepared-meal|plat-prepare|quiche|pizza|tarte|feuillet|pasta-dough|pate-a-tarte|sandwich|wrap|taboule|houmous|traiteur|salad-meal/.test(joined)) return "traiteur";
-  if (/bread|pain|brioche|croissant|baguette|boulangerie|viennoiserie|biscotte|rusk|pain-de-mie/.test(joined)) return "boulangerie";
-  if (/chip|crisp|chips|aperitif|apero|peanut|cacahuete|pistache|nut|cracker|bretzel|popcorn|salty-snack/.test(joined)) return "snacks";
-  if (/fruit|apple|pomme|banana|banane|orange|strawberry|fraise|compote|pear|poire|grape|raisin|berry/.test(joined)) return "fruits";
-  if (/vegetable|legume|spinach|epinard|tomato|tomate|carrot|carotte|potato|pomme-de-terre|salad|salade|courgette|broccoli|onion|oignon|garlic|ail|mushroom|champignon/.test(joined)) return "legumes";
-  if (/fresh|frais|refrigerated|produits-frais|fresh-food|pate-fraiche/.test(joined)) return "frais";
-  if (/beverage|drink|boisson|water|eau|juice|jus|soda|cola|coffee|cafe|tea|the|infusion|wine|vin|beer|biere|milk|lait/.test(joined)) return "boissons";
-  if (/biscuit|cookie|chocolate|chocolat|cereal|cereale|jam|confiture|honey|miel|sugar|sucre|spread|pate-a-tartiner|cake|gateau|candy|bonbon|sweet/.test(joined)) return "sucre";
-  if (/pasta|pate|rice|riz|sauce|conserve|canned|oil|huile|vinegar|vinaigre|flour|farine|salt|sel|spice|epice|soup|soupe|broth|bouillon|mustard|moutarde|mayonnaise|ketchup|legumineuse|lentil|bean|haricot/.test(joined)) return "sale";
+  if (/frozen|surgel|glace|ice-cream/.test(joined)) return "surgeles";
+  if (/meat|viande|poultry|volaille|beef|boeuf|pork|porc|chicken|poulet|fish|poisson|seafood|jambon|ham|charcut/.test(joined)) return "viandes_poissons";
+  if (/dairy|laitier|cheese|fromage|yogurt|yaourt|milk|lait|butter|beurre|cream|creme|egg|oeuf/.test(joined)) return "frais_cremerie";
+  if (/beverage|boisson|water|eau|juice|jus|soda|coffee|cafe|tea|the|wine|vin|beer|biere/.test(joined)) return "boissons";
+  if (/fruit|vegetable|legume|salad|salade|tomato|tomate/.test(joined)) return "fruits_legumes";
+  if (/bread|pain|bakery|boulanger|brioche|viennois/.test(joined)) return "boulangerie";
+  if (/sweet|sucre|biscuit|chocolate|chocolat|cake|gateau|candy|bonbon|jam|confiture|cereal/.test(joined)) return "epicerie_sucree";
+  if (/pasta|pates|rice|riz|sauce|conserve|canned|oil|huile|soup|soupe|snack|chips|biscuit-aperitif/.test(joined)) return "epicerie_salee";
+  if (/hygiene|soap|savon|shamp|clean|nettoy|detergent|lessive|paper|papier/.test(joined)) return "hygiene_maison";
   return "autre";
 }
 
+function setSyncStatus(state, titleText) {
+  var icon = document.getElementById("syncLinkIcon");
+  var wrap = document.getElementById("syncIconWrap");
+  if (!icon) return;
+  if (state === "ok") icon.setAttribute("class", "w-3.5 h-3.5 text-emerald-300");
+  else if (state === "busy") icon.setAttribute("class", "w-3.5 h-3.5 text-amber-300 animate-pulse");
+  else icon.setAttribute("class", "w-3.5 h-3.5 text-red-400");
+  if (wrap && titleText) wrap.title = titleText;
+}
+
 function getTodayIso() {
-  var d = new Date();
-  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  return new Date().toISOString().split("T")[0];
 }
 
 function addDaysToIso(iso, days) {
-  var d = new Date((iso || getTodayIso()) + "T00:00:00");
-  d.setDate(d.getDate() + days);
-  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  var d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() + (days || 0));
+  return d.toISOString().split("T")[0];
+}
+
+function getDays(iso) {
+  var t = new Date(); t.setHours(0, 0, 0, 0);
+  var e = new Date(iso + "T00:00:00");
+  return Math.round((e - t) / 86400000);
 }
 
 function formatFrDate(iso) {
   if (!iso) return "";
   var p = iso.split("-");
-  return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
+  return (p.length === 3) ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
 }
 
-function getDays(iso) {
-  var t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return Math.round((new Date(iso + "T00:00:00") - t) / 86400000);
-}
-
-function normalizeItem(item) {
-  if (!item) return item;
-  if (item.packSize && item.packSize > 1 && item.quantity === 1 && !item.unitMode) {
-    item.quantity = item.packSize;
-    item.unitMode = true;
+function normalizeItem(it) {
+  if (!Array.isArray(it.openedEntries)) {
+    it.openedEntries = [];
+    if (it.openedDate) {
+      it.openedEntries.push({
+        id: "leg_" + (it.id || Date.now()),
+        openedDate: it.openedDate,
+        keepDays: it.keepDays || 0
+      });
+    }
   }
-  if (!item.category) item.category = "autre";
-  if (!Array.isArray(item.openedEntries)) {
-    item.openedEntries = item.openedDate
-      ? [{ id: item.id + "_op1", openedDate: item.openedDate, keepDays: 0 }]
-      : [];
-  }
-  if (item.openedEntries.length > (item.quantity || 1)) {
-    item.openedEntries = item.openedEntries.slice(0, Math.max(0, item.quantity || 1));
-  }
-  return item;
+  if (!it.category) it.category = "autre";
+  return it;
 }
 
 function getEntryEffectiveLimit(item, entry) {
-  var base = item.expiryDate;
-  if (entry && entry.keepDays && entry.keepDays > 0) {
-    var keepLimit = addDaysToIso(entry.openedDate, entry.keepDays);
-    if (!base || keepLimit < base) return keepLimit;
+  var exp = item.expiryDate;
+  if (entry.keepDays && entry.keepDays > 0 && entry.openedDate) {
+    var keepIso = addDaysToIso(entry.openedDate, entry.keepDays);
+    return (keepIso < exp) ? keepIso : exp;
   }
-  return base;
+  return exp;
 }
 
 function getItemEffectiveDays(item) {
   var minD = getDays(item.expiryDate);
-  var list = item.openedEntries || [];
-  for (var i = 0; i < list.length; i++) {
-    var lim = getEntryEffectiveLimit(item, list[i]);
-    if (lim) {
-      var d = getDays(lim);
-      if (d < minD) minD = d;
-    }
+  var entries = item.openedEntries || [];
+  for (var i = 0; i < entries.length; i++) {
+    var lim = getEntryEffectiveLimit(item, entries[i]);
+    var d = getDays(lim);
+    if (d < minD) minD = d;
   }
   return minD;
 }
 
-function setStatus(state, text) {
-  var icon = document.getElementById("syncLinkIcon");
-  var wrap = document.getElementById("syncIconWrap");
-  if (wrap && text) wrap.title = text;
-  if (!icon) return;
-  if (state === "ok") icon.setAttribute("class", "w-3.5 h-3.5 text-green-300");
-  else if (state === "wait") icon.setAttribute("class", "w-3.5 h-3.5 text-sky-300 animate-pulse");
-  else icon.setAttribute("class", "w-3.5 h-3.5 text-red-400");
-}
-
-function syncFirebase(manual) {
-  if (manual) setStatus("wait", "Synchronisation...");
-  var t = Date.now();
-  Promise.all([
-    fetch(FIREBASE_URL + "/inventaire.json?t=" + t).then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }),
-    fetch(FIREBASE_URL + "/courses.json?t=" + t).then(function(r) { if (!r.ok) return null; return r.json(); }),
-    fetch(FIREBASE_URL + "/recettes.json?t=" + t).then(function(r) { if (!r.ok) return null; return r.json(); })
-  ])
-    .then(function(results) {
-      var invData = results[0];
-      var shopData = results[1];
-      var recData = results[2];
-
+function syncFirebase(showBusy) {
+  if (showBusy) setSyncStatus("busy", "Synchronisation...");
+  var p1 = fetch(FIREBASE_URL + "/inventory.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function(data) {
       var list = [];
-      if (invData) { for (var k in invData) { if (invData[k]) list.push(normalizeItem(invData[k])); } }
+      if (data && typeof data === "object") {
+        for (var k in data) {
+          if (data[k] && typeof data[k] === "object") {
+            data[k].id = k;
+            list.push(normalizeItem(data[k]));
+          }
+        }
+      }
       inventory = list;
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
+      if (typeof renderInventory === "function") renderInventory();
+    });
 
+  var p2 = fetch(FIREBASE_URL + "/shopping.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(data) {
       var sList = [];
-      if (shopData) { for (var sk in shopData) { if (shopData[sk]) sList.push(shopData[sk]); } }
+      if (data && typeof data === "object") {
+        for (var k in data) {
+          if (data[k] && typeof data[k] === "object") {
+            data[k].id = k;
+            sList.push(data[k]);
+          }
+        }
+      }
       shoppingList = sList;
       localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+      if (typeof renderShoppingList === "function") renderShoppingList();
+    });
 
+  var p3 = fetch(FIREBASE_URL + "/recipes.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(data) {
       var rList = [];
-      if (recData) { for (var rk in recData) { if (recData[rk]) rList.push(recData[rk]); } }
+      if (data && typeof data === "object") {
+        for (var k in data) {
+          if (data[k] && typeof data[k] === "object") {
+            data[k].id = k;
+            rList.push(data[k]);
+          }
+        }
+      }
       savedRecipes = rList;
       localStorage.setItem(RECIPES_CACHE_KEY, JSON.stringify(savedRecipes));
-
-      if (typeof renderInventory === "function") renderInventory();
-      if (typeof renderShoppingList === "function") renderShoppingList();
-      if (typeof renderIdeasView === "function" && !document.getElementById("viewIdeas").classList.contains("hidden")) {
-        renderIdeasView();
-      }
-      if (typeof refreshExistingMatchView === "function" && !document.getElementById("viewExistingMatch").classList.contains("hidden")) {
-        refreshExistingMatchView();
-      }
-      var now = new Date();
-      var h = ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2) + ":" + ("0" + now.getSeconds()).slice(-2);
-      setStatus("ok", "Synchronisé (" + h + ")");
-    })
-    .catch(function(err) {
-      setStatus("err", "Hors-ligne : " + err.message);
+      if (typeof renderSavedRecipes === "function") renderSavedRecipes();
     });
+
+  var p4 = fetch(FIREBASE_URL + "/settings/ai.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(ai) {
+      if (ai && typeof ai === "object") {
+        if (typeof ai.groqKey === "string") {
+          if (ai.groqKey) localStorage.setItem(GROQ_KEY_STORAGE, ai.groqKey);
+          else localStorage.removeItem(GROQ_KEY_STORAGE);
+        }
+        if (typeof ai.geminiKey === "string") {
+          if (ai.geminiKey) localStorage.setItem(GEMINI_KEY_STORAGE, ai.geminiKey);
+          else localStorage.removeItem(GEMINI_KEY_STORAGE);
+        }
+        if (typeof ai.openRouterKey === "string") {
+          if (ai.openRouterKey) localStorage.setItem(OPENROUTER_KEY_STORAGE, ai.openRouterKey);
+          else localStorage.removeItem(OPENROUTER_KEY_STORAGE);
+        }
+        if (ai.mode === "race" || ai.mode === "cascade") {
+          localStorage.setItem(AI_MODE_STORAGE, ai.mode);
+        }
+        if (Array.isArray(ai.enabled)) {
+          localStorage.setItem(AI_ENABLED_STORAGE, JSON.stringify(ai.enabled));
+        }
+      }
+    });
+
+  Promise.all([p1, p2, p3, p4])
+    .then(function() { setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); });
+}
+
+function writeAiSettings(aiConfig) {
+  isWriting = true;
+  setSyncStatus("busy", "Sauvegarde clés IA...");
+  return fetch(FIREBASE_URL + "/settings/ai.json", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(aiConfig)
+  })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
+    .finally(function() { isWriting = false; });
 }
 
 function writeItem(item) {
-  normalizeItem(item);
   isWriting = true;
-  setStatus("wait", "Envoi...");
-  fetch(FIREBASE_URL + "/inventaire/" + item.id + ".json", {
-    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item)
+  setSyncStatus("busy", "Envoi...");
+  fetch(FIREBASE_URL + "/inventory/" + encodeURIComponent(item.id) + ".json", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(item)
   })
-    .then(function(res) { if (!res.ok) throw new Error("HTTP " + res.status); setStatus("ok", "Sauvegardé"); })
-    .catch(function(err) { setStatus("err", "Échec : " + err.message); })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
 }
 
 function deleteItem(id) {
   isWriting = true;
-  fetch(FIREBASE_URL + "/inventaire/" + id + ".json", { method: "DELETE" })
-    .then(function() { setStatus("ok", "Supprimé"); })
-    .catch(function(err) { setStatus("err", "Erreur : " + err.message); })
+  setSyncStatus("busy", "Suppression...");
+  fetch(FIREBASE_URL + "/inventory/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
 }
 
 function writeShoppingItem(item) {
   isWriting = true;
-  fetch(FIREBASE_URL + "/courses/" + item.id + ".json", {
-    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item)
-  }).finally(function() { isWriting = false; });
+  setSyncStatus("busy", "Envoi...");
+  fetch(FIREBASE_URL + "/shopping/" + encodeURIComponent(item.id) + ".json", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(item)
+  })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
+    .finally(function() { isWriting = false; });
 }
 
 function deleteShoppingItem(id) {
   isWriting = true;
-  fetch(FIREBASE_URL + "/courses/" + id + ".json", { method: "DELETE" })
+  setSyncStatus("busy", "Suppression...");
+  fetch(FIREBASE_URL + "/shopping/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
 }
 
 function writeSavedRecipe(rec) {
   isWriting = true;
-  fetch(FIREBASE_URL + "/recettes/" + rec.id + ".json", {
-    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rec)
-  }).finally(function() { isWriting = false; });
+  setSyncStatus("busy", "Envoi...");
+  fetch(FIREBASE_URL + "/recipes/" + encodeURIComponent(rec.id) + ".json", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(rec)
+  })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
+    .finally(function() { isWriting = false; });
 }
 
 function deleteSavedRecipe(id) {
   isWriting = true;
-  fetch(FIREBASE_URL + "/recettes/" + id + ".json", { method: "DELETE" })
+  setSyncStatus("busy", "Suppression...");
+  fetch(FIREBASE_URL + "/recipes/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
+    .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
 }
 
 function findMatchesByBarcode(code) {
-  var clean = String(code || "").trim();
-  if (!clean) return [];
-  return inventory.filter(function(it) { return String(it.barcode || "").trim() === clean; })
-    .sort(function(a, b) { return a.expiryDate.localeCompare(b.expiryDate); });
+  var c = String(code || "").trim();
+  if (!c) return [];
+  return inventory
+    .filter(function(it) { return it.barcode && String(it.barcode).trim() === c; })
+    .map(normalizeItem)
+    .sort(function(a, b) { return new Date(a.expiryDate) - new Date(b.expiryDate); });
 }
 
-function fetchWithSignal(url, options, externalSignal, timeoutMs) {
-  if (typeof AbortController === "undefined") return fetch(url, options);
-  var controller = new AbortController();
-  var onAbort = function() { controller.abort(); };
-  if (externalSignal) {
-    if (externalSignal.aborted) { controller.abort(); }
-    else { externalSignal.addEventListener("abort", onAbort, { once: true }); }
-  }
-  var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 25000);
-  var opts = Object.assign({}, options, { signal: controller.signal });
-  return fetch(url, opts).finally(function() {
-    clearTimeout(timer);
-    if (externalSignal) externalSignal.removeEventListener("abort", onAbort);
-  });
-}
-
-/* ====== ROUTEUR MULTI-IA : GROQ / GEMINI / OPENROUTER (COURSE OU CASCADE) ====== */
-function getAiEnabledProviders() {
-  try {
-    var saved = JSON.parse(localStorage.getItem(AI_ENABLED_STORAGE) || "null");
-    if (Array.isArray(saved)) return saved;
-  } catch (e) {}
-  var defaults = [];
-  if (localStorage.getItem(GROQ_KEY_STORAGE)) defaults.push("groq");
-  if (localStorage.getItem(GEMINI_KEY_STORAGE)) defaults.push("gemini");
-  if (localStorage.getItem(OPENROUTER_KEY_STORAGE)) defaults.push("openrouter");
-  return defaults.length > 0 ? defaults : ["gemini"];
-}
-
-function callSingleProvider(providerId, promptText, signal) {
-  var sysMsg = "Tu es un assistant cuisine français concis et pratique. Quand on te demande du JSON, réponds uniquement avec du JSON valide sans texte autour ni balises markdown.";
-
-  if (providerId === "groq") {
-    var groqKey = localStorage.getItem(GROQ_KEY_STORAGE) || "";
-    if (!groqKey) return Promise.reject(new Error("Groq : clé manquante."));
-    return fetchWithSignal("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + groqKey
-      },
-      body: JSON.stringify({
-        model: "llama-3.1-8b-instant",
-        temperature: 0.7,
-        messages: [
-          { role: "system", content: sysMsg },
-          { role: "user", content: promptText }
-        ]
-      })
-    }, signal, 20000).then(function(r) {
-      return r.json().then(function(data) {
-        if (!r.ok || data.error) throw new Error("Groq : " + ((data.error && data.error.message) || ("HTTP " + r.status)));
-        var text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
-        if (!text) throw new Error("Groq : réponse vide.");
-        return text;
-      });
-    });
-  }
-
-  if (providerId === "gemini") {
-    var gemKey = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
-    if (!gemKey) return Promise.reject(new Error("Gemini : clé manquante."));
-    var gemUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(gemKey);
-    return fetchWithSignal(gemUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: sysMsg + "\n\n" + promptText }] }],
-        generationConfig: { temperature: 0.7 }
-      })
-    }, signal, 25000).then(function(r) {
-      return r.json().then(function(data) {
-        if (!r.ok || data.error) throw new Error("Gemini : " + ((data.error && data.error.message) || ("HTTP " + r.status)));
-        var text = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
-          ? data.candidates[0].content.parts[0].text : "";
-        if (!text) throw new Error("Gemini : réponse vide.");
-        return text;
-      });
-    });
-  }
-
-  if (providerId === "openrouter") {
-    var orKey = localStorage.getItem(OPENROUTER_KEY_STORAGE) || "";
-    if (!orKey) return Promise.reject(new Error("OpenRouter : clé manquante."));
-    return fetchWithSignal("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + orKey,
-        "HTTP-Referer": window.location.origin || "https://localhost",
-        "X-Title": "Inventaire Courses"
-      },
-      body: JSON.stringify({
-        model: "openrouter/free",
-        temperature: 0.7,
-        messages: [
-          { role: "system", content: sysMsg },
-          { role: "user", content: promptText }
-        ]
-      })
-    }, signal, 25000).then(function(r) {
-      return r.json().then(function(data) {
-        if (!r.ok || data.error) throw new Error("OpenRouter : " + ((data.error && data.error.message) || ("HTTP " + r.status)));
-        var text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
-        if (!text) throw new Error("OpenRouter : réponse vide.");
-        return text;
-      });
-    }).catch(function(err) {
-      throw new Error("OpenRouter : " + (err && err.message ? err.message : "erreur réseau"));
-    });
-  }
-
-  return Promise.reject(new Error("Fournisseur inconnu : " + providerId));
-}
-
-function callGeminiApi(promptText) {
-  var order = ["groq", "gemini", "openrouter"];
-  var enabled = getAiEnabledProviders();
-  var active = order.filter(function(p) {
-    if (enabled.indexOf(p) === -1) return false;
-    if (p === "groq") return !!(localStorage.getItem(GROQ_KEY_STORAGE) || "");
-    if (p === "gemini") return !!(localStorage.getItem(GEMINI_KEY_STORAGE) || "");
-    if (p === "openrouter") return !!(localStorage.getItem(OPENROUTER_KEY_STORAGE) || "");
-    return false;
-  });
-
-  if (active.length === 0) {
-    return Promise.reject(new Error("Aucune IA active avec une clé configurée. Allez dans Paramètres."));
-  }
-
-  var mode = localStorage.getItem(AI_MODE_STORAGE) || "cascade";
-
-  // Mode Cascade (séquentiel) ou 1 seul fournisseur actif
-  if (mode === "cascade" || active.length === 1) {
-    var errors = [];
-    var chain = Promise.reject();
-    active.forEach(function(p) {
-      chain = chain.catch(function() {
-        return callSingleProvider(p, promptText, null).catch(function(err) {
-          errors.push(err && err.name === "AbortError" ? (p + " : délai dépassé") : (err.message || String(err)));
-          throw err;
-        });
-      });
-    });
-    return chain.catch(function() {
-      throw new Error(errors.join(" | "));
-    });
-  }
-
-  // Mode Course (parallèle, le plus rapide gagne)
-  var controllers = [];
-  var promises = active.map(function(p) {
-    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    controllers.push(ctrl);
-    return callSingleProvider(p, promptText, ctrl ? ctrl.signal : null);
-  });
-
-  return Promise.any(promises)
-    .then(function(winnerText) {
-      controllers.forEach(function(c) { if (c) { try { c.abort(); } catch (e) {} } });
-      return winnerText;
+/* ====== MOTEUR MULTI-IA (GROQ / GEMINI / OPENROUTER) ====== */
+function callGroqProvider(prompt, key) {
+  var url = "https://api.groq.com/openai/v1/chat/completions";
+  return fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + key
+    },
+    body: JSON.stringify({
+      model: "llama-3.1-8b-instant",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7
     })
-    .catch(function(aggErr) {
-      var msgs = (aggErr && aggErr.errors) ? aggErr.errors.map(function(e) { return e.message || String(e); }) : ["Toutes les IA ont échoué."];
-      throw new Error(msgs.join(" | "));
+  })
+  .then(function(r) {
+    return r.json().then(function(data) {
+      if (!r.ok) throw new Error("Groq: " + ((data.error && data.error.message) || ("HTTP " + r.status)));
+      var txt = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "";
+      if (!txt) throw new Error("Groq: réponse vide.");
+      return txt;
     });
+  });
+}
+
+function callGeminiProvider(prompt, key) {
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(key);
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.7 }
+    })
+  })
+  .then(function(r) {
+    return r.json().then(function(data) {
+      if (!r.ok) throw new Error("Gemini: " + ((data.error && data.error.message) || ("HTTP " + r.status)));
+      var txt = "";
+      try { txt = data.candidates[0].content.parts[0].text; } catch (e) {}
+      if (!txt) throw new Error("Gemini: réponse vide.");
+      return txt;
+    });
+  });
+}
+
+function callOpenRouterProvider(prompt, key) {
+  var url = "https://openrouter.ai/api/v1/chat/completions";
+  return fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + key
+    },
+    body: JSON.stringify({
+      model: "openrouter/free",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7
+    })
+  })
+  .then(function(r) {
+    return r.json().then(function(data) {
+      if (!r.ok) throw new Error("OpenRouter: " + ((data.error && data.error.message) || ("HTTP " + r.status)));
+      var txt = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "";
+      if (!txt) throw new Error("OpenRouter: réponse vide.");
+      return txt;
+    });
+  });
+}
+
+function callGeminiApi(prompt) {
+  var mode = localStorage.getItem(AI_MODE_STORAGE) || "cascade";
+  var enabled = getAiEnabledProviders();
+  var groqKey = (localStorage.getItem(GROQ_KEY_STORAGE) || "").trim();
+  var geminiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim();
+  var openRouterKey = (localStorage.getItem(OPENROUTER_KEY_STORAGE) || "").trim();
+
+  var candidates = [];
+  if (enabled.indexOf("groq") !== -1 && groqKey) {
+    candidates.push({ name: "Groq", fn: function() { return callGroqProvider(prompt, groqKey); } });
+  }
+  if (enabled.indexOf("gemini") !== -1 && geminiKey) {
+    candidates.push({ name: "Gemini", fn: function() { return callGeminiProvider(prompt, geminiKey); } });
+  }
+  if (enabled.indexOf("openrouter") !== -1 && openRouterKey) {
+    candidates.push({ name: "OpenRouter", fn: function() { return callOpenRouterProvider(prompt, openRouterKey); } });
+  }
+
+  if (candidates.length === 0) {
+    return Promise.reject(new Error("Aucune clé IA active. Configurez Groq, Gemini ou OpenRouter dans les Paramètres (⚙️)."));
+  }
+
+  if (mode === "race" && candidates.length > 1) {
+    return new Promise(function(resolve, reject) {
+      var settled = false;
+      var errors = [];
+      candidates.forEach(function(c) {
+        c.fn()
+          .then(function(res) {
+            if (!settled) { settled = true; resolve(res); }
+          })
+          .catch(function(err) {
+            errors.push(err.message);
+            if (!settled && errors.length === candidates.length) {
+              reject(new Error("Toutes les IA ont échoué (" + errors.join(" | ") + ")"));
+            }
+          });
+      });
+    });
+  }
+
+  var idx = 0;
+  var cascadeErrors = [];
+  function tryNext() {
+    if (idx >= candidates.length) {
+      return Promise.reject(new Error("Toutes les IA ont échoué (" + cascadeErrors.join(" | ") + ")"));
+    }
+    var cur = candidates[idx++];
+    return cur.fn().catch(function(err) {
+      cascadeErrors.push(err.message);
+      return tryNext();
+    });
+  }
+  return tryNext();
 }
