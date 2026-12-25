@@ -1,4 +1,4 @@
-const CACHE_NAME = "inventaire-courses-v33";
+const CACHE_NAME = "inventaire-courses-v34";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,35 +9,26 @@ const ASSETS = [
   "./icon-512.png"
 ];
 
-// Installation : mise en cache des fichiers de base
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS);
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
   );
   self.skipWaiting();
 });
 
-// Activation : nettoyage des anciens caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
       )
     )
   );
   self.clients.claim();
 });
 
-// Interception des requêtes : réseau d'abord pour les API, cache ensuite pour les fichiers locaux
 self.addEventListener("fetch", (event) => {
   const url = event.request.url;
-
-  // Ne pas mettre en cache les appels API externes (Firebase, IA, Open Food Facts)
   if (
     event.request.method !== "GET" ||
     url.includes("firebasedatabase.app") ||
@@ -48,7 +39,6 @@ self.addEventListener("fetch", (event) => {
   ) {
     return;
   }
-
   event.respondWith(
     fetch(event.request)
       .then((response) => {
