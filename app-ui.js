@@ -31,6 +31,12 @@ function switchView(id) {
   if (target) target.classList.remove("hidden");
   document.getElementById("fabGroup").style.display = (id === "viewInventory") ? "flex" : "none";
 
+  var confirmFab = document.getElementById("confirmFabGroup");
+  if (confirmFab) {
+    if (id === "viewConfirm") confirmFab.classList.remove("hidden");
+    else confirmFab.classList.add("hidden");
+  }
+
   var banner = document.getElementById("alertBanner");
   if (banner && id !== "viewInventory") banner.classList.add("hidden");
 
@@ -81,6 +87,13 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function updateConfirmOffButton() {
+  var btn = document.getElementById("btnConfirmOffModal");
+  if (!btn) return;
+  if (scannedCode && String(scannedCode).trim() !== "") btn.classList.remove("hidden");
+  else btn.classList.add("hidden");
 }
 
 /* ====== POPUP FICHE PRODUIT (OPEN FOOD FACTS) ====== */
@@ -144,7 +157,6 @@ function formatRecipeDetailsHtml(rawDetails) {
   if (!rawDetails) return '<p class="text-slate-500 text-xs">Aucun détail disponible.</p>';
   var text = String(rawDetails).replace(/```json|```/gi, "").trim();
 
-  // Tentative de parsing JSON si l'IA a répondu avec un objet structuré
   var parsed = null;
   if (text.charAt(0) === "{") {
     try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
@@ -186,7 +198,6 @@ function formatRecipeDetailsHtml(rawDetails) {
     if (html) return html;
   }
 
-  // Fallback si texte libre
   return '<div class="whitespace-pre-wrap leading-relaxed text-sm text-slate-800 bg-slate-50 p-3.5 rounded-xl border border-slate-200">' + escapeHtml(text) + '</div>';
 }
 
@@ -331,7 +342,7 @@ function copyShoppingListText() {
   } else { prompt("Copiez cette liste :", text); }
 }
 
-/* ====== INSPIRATIONS & RECETTES IA (v32) ====== */
+/* ====== INSPIRATIONS & RECETTES IA ====== */
 var excludedIdeaTitles = [];
 
 function renderIdeasView() {
@@ -581,7 +592,7 @@ function renderSavedRecipes() {
   listEl.innerHTML = html;
 }
 
-/* ====== PARAMÈTRES (v32) ====== */
+/* ====== PARAMÈTRES ====== */
 function renderSettingsDrives() {
   var list = document.getElementById("settingsDrivesList");
   if (!list) return;
@@ -601,18 +612,15 @@ function openSettingsView() {
   switchView("viewSettings");
   document.getElementById("settingDbUrl").value = FIREBASE_URL;
 
-  // Clés API
   document.getElementById("settingGroqKey").value = localStorage.getItem(GROQ_KEY_STORAGE) || "";
   document.getElementById("settingGeminiKey").value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
   document.getElementById("settingOpenRouterKey").value = localStorage.getItem(OPENROUTER_KEY_STORAGE) || "";
 
-  // Cases à cocher
   var enabled = getAiEnabledProviders();
   document.getElementById("aiEnableGroq").checked = enabled.indexOf("groq") !== -1;
   document.getElementById("aiEnableGemini").checked = enabled.indexOf("gemini") !== -1;
   document.getElementById("aiEnableOpenRouter").checked = enabled.indexOf("openrouter") !== -1;
 
-  // Mode Course / Cascade
   var mode = localStorage.getItem(AI_MODE_STORAGE) || "cascade";
   document.getElementById("aiModeRace").checked = (mode === "race");
   document.getElementById("aiModeCascade").checked = (mode !== "race");
@@ -629,7 +637,6 @@ function saveSettingsUrl() {
   enabledDrives = chosen;
   localStorage.setItem(DRIVES_KEY, JSON.stringify(enabledDrives));
 
-  // Sauvegarde des 3 clés API
   var groqKey = document.getElementById("settingGroqKey").value.trim();
   if (groqKey) localStorage.setItem(GROQ_KEY_STORAGE, groqKey);
   else localStorage.removeItem(GROQ_KEY_STORAGE);
@@ -642,14 +649,12 @@ function saveSettingsUrl() {
   if (orKey) localStorage.setItem(OPENROUTER_KEY_STORAGE, orKey);
   else localStorage.removeItem(OPENROUTER_KEY_STORAGE);
 
-  // Sauvegarde des fournisseurs cochés
   var aiEnabled = [];
   if (document.getElementById("aiEnableGroq").checked) aiEnabled.push("groq");
   if (document.getElementById("aiEnableGemini").checked) aiEnabled.push("gemini");
   if (document.getElementById("aiEnableOpenRouter").checked) aiEnabled.push("openrouter");
   localStorage.setItem(AI_ENABLED_STORAGE, JSON.stringify(aiEnabled));
 
-  // Sauvegarde du mode (race / cascade)
   var aiMode = document.getElementById("aiModeRace").checked ? "race" : "cascade";
   localStorage.setItem(AI_MODE_STORAGE, aiMode);
 
@@ -830,6 +835,7 @@ function startManualAdd() {
   editingItemId = null; matchedTemplate = null; scannedCode = ""; productImg = ""; formOpenedEntries = [];
   formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
+  updateConfirmOffButton();
   document.getElementById("confirmProductImg").classList.add("hidden");
   document.getElementById("formHeading").textContent = "Nouvel article (sans code-barres)";
   document.getElementById("productFetchStatus").textContent = "Vrac, fruits & légumes, boucherie...";
@@ -923,6 +929,7 @@ function openNewLotFromMatch() {
   if (!matchedTemplate) return openNewProductFormFromApi(scannedCode);
   editingItemId = null; formOpenedEntries = []; formCategory = matchedTemplate.category || "autre"; productImg = matchedTemplate.image || "";
   switchView("viewConfirm");
+  updateConfirmOffButton();
   var img = document.getElementById("confirmProductImg");
   if (productImg) { img.src = productImg; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   document.getElementById("formHeading").textContent = "Nouveau lot (nouvelle date)";
@@ -936,6 +943,7 @@ function openNewLotFromMatch() {
 function openNewProductFormFromApi(code) {
   productImg = ""; formOpenedEntries = []; formCategory = (currentCategory !== "all") ? currentCategory : "autre";
   switchView("viewConfirm");
+  updateConfirmOffButton();
   var img = document.getElementById("confirmProductImg"); img.classList.add("hidden");
   document.getElementById("formHeading").textContent = "Nouvel article";
   document.getElementById("productFetchStatus").textContent = "Recherche " + code + "...";
@@ -963,6 +971,7 @@ function openEditItem(id) {
   editingItemId = target.id; scannedCode = target.barcode || ""; productImg = target.image || ""; formCategory = target.category || "autre";
   formOpenedEntries = target.openedEntries.map(function(op) { return { id: op.id, openedDate: op.openedDate, keepDays: op.keepDays || 0 }; });
   switchView("viewConfirm");
+  updateConfirmOffButton();
   var img = document.getElementById("confirmProductImg");
   if (productImg) { img.src = productImg; img.classList.remove("hidden"); } else { img.classList.add("hidden"); }
   var pSize = Math.max(1, parseInt(target.packSize, 10) || 1), totalUnits = Math.max(1, parseInt(target.quantity, 10) || 1);
@@ -1077,13 +1086,16 @@ function renderInventory() {
       if (op.keepDays && op.keepDays > 0) { var limD = getDays(getEntryEffectiveLimit(it, op)); keepInfo = limD < 0 ? (" • dépassé (" + Math.abs(limD) + "j)") : (" • garde " + limD + "j"); }
       openedBadges += '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">' + prefix + 'Entamé ' + formatFrDate(op.openedDate).slice(0, 5) + keepInfo + '</span>';
     }
+    var offBtn = it.barcode
+      ? '<button type="button" data-action="openProductModal" data-barcode="' + encodeURIComponent(it.barcode) + '" class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold active:scale-95">ℹ️ Fiche</button>'
+      : '';
     var cardStyle = it.openedEntries.length > 0 ? 'bg-amber-50/50 p-2.5 rounded-2xl border-2 border-amber-400 shadow-sm flex items-center justify-between gap-2' : 'bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2';
     var controlsHtml = isPack
       ? '<div class="flex flex-col items-end gap-1 shrink-0"><div class="flex items-center gap-0.5"><span class="text-[9px] text-slate-500 mr-0.5">U</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button></div><div class="flex items-center gap-0.5"><span class="text-[9px] text-emerald-700 mr-0.5">P</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button></div></div>'
       : '<div class="flex items-center gap-1 shrink-0"><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">+</button></div>';
     html += '<div class="' + cardStyle + '"><div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer active:opacity-70">' + imgTag +
       '<div class="min-w-0 flex-1"><div class="font-bold text-xs sm:text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
-      '<div class="flex items-center gap-1 mt-0.5 flex-wrap"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">' + catObj.icon + ' ' + catObj.label + '</span>' + (isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '') + '</div>' +
+      '<div class="flex items-center gap-1 mt-0.5 flex-wrap"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">' + catObj.icon + ' ' + catObj.label + '</span>' + (isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '') + offBtn + '</div>' +
       '<div class="flex items-center gap-1 mt-1 flex-wrap">' + openedBadges + '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span><span class="text-[10px] text-slate-600">' + dt + '</span></div></div></div>' + controlsHtml + '</div>';
   }
   container.innerHTML = html;
@@ -1094,7 +1106,11 @@ document.addEventListener("click", function(e) {
   if (!btn) return;
   var act = btn.getAttribute("data-action");
   if (act === "openProductModal") {
+    e.stopPropagation();
     openProductModal(decodeURIComponent(btn.getAttribute("data-barcode") || ""));
+  }
+  else if (act === "openConfirmOffModal") {
+    if (scannedCode) openProductModal(scannedCode);
   }
   else if (act === "closeModal") { closeProductModal(); }
   else if (act === "closeModalBackdrop") {
