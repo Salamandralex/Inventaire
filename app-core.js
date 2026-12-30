@@ -26,6 +26,7 @@ var CATEGORIES = [
   { id: "fromages", label: "Fromages", icon: "🧀" },
   { id: "desserts", label: "Desserts", icon: "🍮" },
   { id: "viande", label: "Viande", icon: "🥩" },
+  { id: "charcuterie", label: "Charcuterie", icon: "🥓" },
   { id: "poisson", label: "Poisson", icon: "🐟" },
   { id: "legumes", label: "Légumes", icon: "🥦" },
   { id: "fruits", label: "Fruits", icon: "🍎" },
@@ -122,7 +123,8 @@ function detectCategoryFromOff(tags) {
   if (/cheese|fromag|camembert|brie|emmental|comte|cheddar|mozzarella|feta|roquefort|chevre/.test(joined)) return "fromages";
   if (/dairy|laitier|yogurt|yaourt|milk|lait|butter|beurre|cream|creme|egg|oeuf|fromage-blanc|skyr/.test(joined)) return "laitages";
   if (/fish|poisson|seafood|crustace|shrimp|crevette|salmon|saumon|tuna|thon|sardine|mackerel|maquereau|mussel|moule/.test(joined)) return "poisson";
-  if (/meat|viande|poultry|volaille|charcut|ham|jambon|sausage|sauciss|saucisson|bacon|lardons|beef|boeuf|pork|porc|chicken|poulet|turkey|dinde|lamb|agneau|duck|canard|steak/.test(joined)) return "viande";
+  if (/charcut|cold-cut|cured-meat|cooked-ham|dried-sausage|salami|chorizo|mortadella|prosciutto|coppa|bresaola|pancetta|guanciale|jambon|hams?\b|sausage|sauciss|saucisson|bacon|lardon|rillette|liver-pate|pate-en-croute|terrine|andouille|boudin|merguez|chipolata|knack|frankfurter|hot-dog|pepperoni|nduja|sobrasada|fuet|longaniza/.test(joined)) return "charcuterie";
+  if (/meat|viande|poultry|volaille|beef|boeuf|pork|porc|chicken|poulet|turkey|dinde|lamb|agneau|duck|canard|steak/.test(joined)) return "viande";
   if (/traiteur|prepared|plat-prepare|salad|salade|taboule|houmous|quiche|pizza-fraiche/.test(joined)) return "traiteur";
   if (/^frais$|fresh|refrigerat|chilled/.test(joined)) return "frais";
   if (/vegetable|legume|tomato|tomate|potato|pomme-de-terre|onion|oignon|carrot|carotte|courgette|haricot|brocoli/.test(joined)) return "legumes";
@@ -146,7 +148,7 @@ function normalizeCategory(raw) {
     if (CATEGORIES[i].id === s) return s;
   }
 
-  if (s === "charcuterie") return "viande";
+  if (s === "charcuteries" || s === "cold_cuts" || s === "cured_meats") return "charcuterie";
   if (s === "cremerie" || s === "frais_cremerie") return "laitages";
   if (s === "viandes" || s === "viandes_poissons") return "viande";
   if (s === "poissons") return "poisson";
