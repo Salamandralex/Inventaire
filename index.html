@@ -345,6 +345,17 @@
           <input type="text" id="settingFirebaseApiKey" placeholder="AIza..."
             class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-mono" />
         </div>
+        <div>
+          <label class="text-xs font-bold text-slate-700 block">E-mail de connexion Firebase</label>
+          <input type="email" id="settingFirebaseEmail" placeholder="vous@exemple.fr" autocomplete="username"
+            class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white" />
+        </div>
+        <div>
+          <label class="text-xs font-bold text-slate-700 block">Mot de passe Firebase</label>
+          <p class="text-[11px] text-slate-500 mt-0.5">Enregistré uniquement sur cet appareil (pas dans GitHub, pas synchronisé) pour vous reconnecter automatiquement au démarrage sans écran de connexion.</p>
+          <input type="password" id="settingFirebasePassword" placeholder="Mot de passe" autocomplete="current-password"
+            class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white" />
+        </div>
         <div class="flex items-center justify-start">
           <button type="button" data-action="resetDbUrl" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 active:scale-95">
             Réinitialiser l'URL par défaut
@@ -526,7 +537,7 @@
       });
     }
   </script>
-  <script src="app-core.js?v=42"></script>
-  <script src="app-ui.js?v=42"></script>
+  <script src="app-core.js?v=43"></script>
+  <script src="app-ui.js?v=43"></script>
 </body>
 </html>
