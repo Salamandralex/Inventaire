@@ -294,7 +294,7 @@ function ensureFirebaseToken() {
   return refreshFirebaseToken();
 }
 
-function firebaseFetch(path, options) {
+function firebaseFetch(path, options, isRetry) {
   options = options || {};
   function doFetch(token) {
     var sep = path.indexOf("?") === -1 ? "?" : "&";
@@ -304,13 +304,31 @@ function firebaseFetch(path, options) {
     .then(doFetch)
     .then(function(r) {
       if (r.status !== 401 && r.status !== 403) return r;
-      // Jeton peut-être expiré/révoqué : un seul renouvellement puis nouvel essai.
+      if (isRetry) return r;
+      // Jeton peut-être expiré/révoqué : renouvellement, sinon reconnexion
+      // automatique avec les identifiants des paramètres, puis nouvel essai.
       localStorage.removeItem(FIREBASE_TOKEN_EXPIRY_STORAGE);
-      return refreshFirebaseToken().then(doFetch);
+      return refreshFirebaseToken()
+        .then(doFetch)
+        .catch(function() {
+          return tryAutoSignInFirebase().then(function(ok) {
+            if (!ok) throw new Error("Connexion automatique impossible");
+            return firebaseFetch(path, options, true);
+          });
+        });
     })
     .catch(function(err) {
-      showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
-      throw err;
+      if (isRetry) {
+        showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+        throw err;
+      }
+      // Session absente ou renouvellement refusé : reconnexion automatique
+      // avec les identifiants des paramètres avant d'afficher l'écran.
+      return tryAutoSignInFirebase().then(function(ok) {
+        if (ok) return firebaseFetch(path, options, true);
+        showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+        throw err;
+      });
     });
 }
 
