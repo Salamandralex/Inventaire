@@ -1,5 +1,10 @@
 var DEFAULT_FIREBASE_URL = "https://inventaire-4a481-default-rtdb.europe-west1.firebasedatabase.app";
 var DB_URL_STORAGE_KEY = "inventaire_firebase_url";
+var FIREBASE_API_KEY_STORAGE = "inventaire_firebase_api_key";
+var FIREBASE_REFRESH_TOKEN_STORAGE = "inventaire_firebase_refresh_token";
+var FIREBASE_ID_TOKEN_STORAGE = "inventaire_firebase_id_token";
+var FIREBASE_TOKEN_EXPIRY_STORAGE = "inventaire_firebase_token_expiry";
+var FIREBASE_EMAIL_STORAGE = "inventaire_firebase_email";
 var CACHE_KEY = "inventaire_courses_cache";
 var SHOPPING_CACHE_KEY = "inventaire_shopping_cache";
 var RECIPES_CACHE_KEY = "inventaire_recipes_cache";
@@ -220,9 +225,151 @@ function getItemEffectiveDays(item) {
   return minD;
 }
 
+/* ====== AUTHENTIFICATION FIREBASE (REST) ====== */
+function getFirebaseApiKey() {
+  return (localStorage.getItem(FIREBASE_API_KEY_STORAGE) || "").trim();
+}
+
+function saveFirebaseSession(data) {
+  if (data.idToken) localStorage.setItem(FIREBASE_ID_TOKEN_STORAGE, data.idToken);
+  if (data.refreshToken) localStorage.setItem(FIREBASE_REFRESH_TOKEN_STORAGE, data.refreshToken);
+  if (data.email) localStorage.setItem(FIREBASE_EMAIL_STORAGE, data.email);
+  var expiresIn = parseInt(data.expiresIn || "3600", 10);
+  localStorage.setItem(FIREBASE_TOKEN_EXPIRY_STORAGE, String(Date.now() + expiresIn * 1000));
+}
+
+function clearFirebaseSession() {
+  localStorage.removeItem(FIREBASE_ID_TOKEN_STORAGE);
+  localStorage.removeItem(FIREBASE_REFRESH_TOKEN_STORAGE);
+  localStorage.removeItem(FIREBASE_TOKEN_EXPIRY_STORAGE);
+}
+
+function showFirebaseLogin(message) {
+  var overlay = document.getElementById("firebaseLoginOverlay");
+  if (!overlay) return;
+  overlay.classList.remove("hidden");
+  var apiKeyInput = document.getElementById("loginApiKey");
+  if (apiKeyInput && !apiKeyInput.value) apiKeyInput.value = getFirebaseApiKey();
+  var emailInput = document.getElementById("loginEmail");
+  if (emailInput && !emailInput.value) emailInput.value = localStorage.getItem(FIREBASE_EMAIL_STORAGE) || "";
+  var errorEl = document.getElementById("loginError");
+  if (errorEl) errorEl.textContent = message || "";
+}
+
+function hideFirebaseLogin() {
+  var overlay = document.getElementById("firebaseLoginOverlay");
+  if (overlay) overlay.classList.add("hidden");
+}
+
+function refreshFirebaseToken() {
+  var apiKey = getFirebaseApiKey();
+  var refreshToken = localStorage.getItem(FIREBASE_REFRESH_TOKEN_STORAGE) || "";
+  if (!apiKey || !refreshToken) return Promise.reject(new Error("Connexion Firebase requise"));
+  return fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(refreshToken)
+  }).then(function(r) {
+    return r.json().then(function(data) {
+      if (!r.ok) throw new Error((data.error && data.error.message) || ("HTTP " + r.status));
+      saveFirebaseSession({
+        idToken: data.id_token,
+        refreshToken: data.refresh_token,
+        expiresIn: data.expires_in
+      });
+      return data.id_token;
+    });
+  }).catch(function(err) {
+    clearFirebaseSession();
+    throw err;
+  });
+}
+
+function ensureFirebaseToken() {
+  var idToken = localStorage.getItem(FIREBASE_ID_TOKEN_STORAGE) || "";
+  var expiry = parseInt(localStorage.getItem(FIREBASE_TOKEN_EXPIRY_STORAGE) || "0", 10);
+  // Marge de 60 secondes avant expiration.
+  if (idToken && expiry > Date.now() + 60000) return Promise.resolve(idToken);
+  return refreshFirebaseToken();
+}
+
+function firebaseFetch(path, options) {
+  options = options || {};
+  function doFetch(token) {
+    var sep = path.indexOf("?") === -1 ? "?" : "&";
+    return fetch(FIREBASE_URL + path + sep + "auth=" + encodeURIComponent(token), options);
+  }
+  return ensureFirebaseToken()
+    .then(doFetch)
+    .then(function(r) {
+      if (r.status !== 401 && r.status !== 403) return r;
+      // Jeton peut-être expiré/révoqué : un seul renouvellement puis nouvel essai.
+      localStorage.removeItem(FIREBASE_TOKEN_EXPIRY_STORAGE);
+      return refreshFirebaseToken().then(doFetch);
+    })
+    .catch(function(err) {
+      showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+      throw err;
+    });
+}
+
+function signInFirebase(email, password, apiKey) {
+  return fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email, password: password, returnSecureToken: true })
+  }).then(function(r) {
+    return r.json().then(function(data) {
+      if (!r.ok) {
+        var code = (data.error && data.error.message) || ("HTTP " + r.status);
+        throw new Error(code);
+      }
+      localStorage.setItem(FIREBASE_API_KEY_STORAGE, apiKey);
+      saveFirebaseSession(data);
+      return data;
+    });
+  });
+}
+
+function initFirebaseAuthUi() {
+  var form = document.getElementById("firebaseLoginForm");
+  if (!form || form.dataset.bound) return;
+  form.dataset.bound = "1";
+  form.addEventListener("submit", function(e) {
+    e.preventDefault();
+    var apiKey = document.getElementById("loginApiKey").value.trim();
+    var email = document.getElementById("loginEmail").value.trim();
+    var password = document.getElementById("loginPassword").value;
+    var errorEl = document.getElementById("loginError");
+    var button = document.getElementById("loginSubmit");
+    if (!apiKey || !email || !password) {
+      errorEl.textContent = "Renseignez la clé API web, l'e-mail et le mot de passe.";
+      return;
+    }
+    button.disabled = true;
+    errorEl.textContent = "Connexion...";
+    signInFirebase(email, password, apiKey)
+      .then(function() {
+        document.getElementById("loginPassword").value = "";
+        hideFirebaseLogin();
+        syncFirebase(true);
+      })
+      .catch(function(err) {
+        errorEl.textContent = "Connexion refusée (" + err.message + "). Vérifiez l'e-mail, le mot de passe et la clé API web.";
+      })
+      .finally(function() { button.disabled = false; });
+  });
+}
+
+
 function syncFirebase(showBusy) {
+  if (!getFirebaseApiKey() || !localStorage.getItem(FIREBASE_REFRESH_TOKEN_STORAGE)) {
+    setSyncStatus("err", "Connexion Firebase requise");
+    showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+    return;
+  }
   if (showBusy) setSyncStatus("busy", "Synchronisation...");
-  var p1 = fetch(FIREBASE_URL + "/inventaire.json?t=" + Date.now(), { cache: "no-store" })
+  var p1 = firebaseFetch("/inventaire.json?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function(data) {
       var list = [];
@@ -239,7 +386,7 @@ function syncFirebase(showBusy) {
       if (typeof renderInventory === "function") renderInventory();
     });
 
-  var p2 = fetch(FIREBASE_URL + "/courses.json?t=" + Date.now(), { cache: "no-store" })
+  var p2 = firebaseFetch("/courses.json?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
       var sList = [];
@@ -256,7 +403,7 @@ function syncFirebase(showBusy) {
       if (typeof renderShoppingList === "function") renderShoppingList();
     });
 
-  var p3 = fetch(FIREBASE_URL + "/recipes.json?t=" + Date.now(), { cache: "no-store" })
+  var p3 = firebaseFetch("/recipes.json?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
       var rList = [];
@@ -273,7 +420,7 @@ function syncFirebase(showBusy) {
       if (typeof renderSavedRecipes === "function") renderSavedRecipes();
     });
 
-  var p4 = fetch(FIREBASE_URL + "/settings/ai.json?t=" + Date.now(), { cache: "no-store" })
+  var p4 = firebaseFetch("/settings/ai.json?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(ai) {
       if (ai && typeof ai === "object") {
@@ -307,7 +454,7 @@ function syncFirebase(showBusy) {
 function writeAiSettings(aiConfig) {
   isWriting = true;
   setSyncStatus("busy", "Sauvegarde clés IA...");
-  return fetch(FIREBASE_URL + "/settings/ai.json", {
+  return firebaseFetch("/settings/ai.json", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(aiConfig)
@@ -320,7 +467,7 @@ function writeAiSettings(aiConfig) {
 function writeItem(item) {
   isWriting = true;
   setSyncStatus("busy", "Envoi...");
-  fetch(FIREBASE_URL + "/inventaire/" + encodeURIComponent(item.id) + ".json", {
+  firebaseFetch("/inventaire/" + encodeURIComponent(item.id) + ".json", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(item)
@@ -333,7 +480,7 @@ function writeItem(item) {
 function deleteItem(id) {
   isWriting = true;
   setSyncStatus("busy", "Suppression...");
-  fetch(FIREBASE_URL + "/inventaire/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+  firebaseFetch("/inventaire/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
     .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
@@ -342,7 +489,7 @@ function deleteItem(id) {
 function writeShoppingItem(item) {
   isWriting = true;
   setSyncStatus("busy", "Envoi...");
-  fetch(FIREBASE_URL + "/courses/" + encodeURIComponent(item.id) + ".json", {
+  firebaseFetch("/courses/" + encodeURIComponent(item.id) + ".json", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(item)
@@ -355,7 +502,7 @@ function writeShoppingItem(item) {
 function deleteShoppingItem(id) {
   isWriting = true;
   setSyncStatus("busy", "Suppression...");
-  fetch(FIREBASE_URL + "/courses/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+  firebaseFetch("/courses/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
     .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });
@@ -364,7 +511,7 @@ function deleteShoppingItem(id) {
 function writeSavedRecipe(rec) {
   isWriting = true;
   setSyncStatus("busy", "Envoi...");
-  fetch(FIREBASE_URL + "/recipes/" + encodeURIComponent(rec.id) + ".json", {
+  firebaseFetch("/recipes/" + encodeURIComponent(rec.id) + ".json", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(rec)
@@ -377,7 +524,7 @@ function writeSavedRecipe(rec) {
 function deleteSavedRecipe(id) {
   isWriting = true;
   setSyncStatus("busy", "Suppression...");
-  fetch(FIREBASE_URL + "/recipes/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+  firebaseFetch("/recipes/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
     .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); setSyncStatus("ok", "Synchronisé"); })
     .catch(function(err) { setSyncStatus("err", "Erreur: " + err.message); })
     .finally(function() { isWriting = false; });

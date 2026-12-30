@@ -617,6 +617,7 @@ function renderSettingsDrives() {
 function openSettingsView() {
   switchView("viewSettings");
   document.getElementById("settingDbUrl").value = FIREBASE_URL;
+  document.getElementById("settingFirebaseApiKey").value = getFirebaseApiKey();
 
   document.getElementById("settingGroqKey").value = localStorage.getItem(GROQ_KEY_STORAGE) || "";
   document.getElementById("settingGeminiKey").value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
@@ -666,6 +667,10 @@ function saveSettingsUrl() {
 
   FIREBASE_URL = raw;
   localStorage.setItem(DB_URL_STORAGE_KEY, FIREBASE_URL);
+
+  var firebaseApiKey = document.getElementById("settingFirebaseApiKey").value.trim();
+  if (firebaseApiKey) localStorage.setItem(FIREBASE_API_KEY_STORAGE, firebaseApiKey);
+  else localStorage.removeItem(FIREBASE_API_KEY_STORAGE);
 
   var aiPayload = {
     groqKey: groqKey,
@@ -1318,5 +1323,6 @@ document.getElementById("quickYear").addEventListener("input", function() { onQu
 
 renderInventory();
 renderShoppingList();
+initFirebaseAuthUi();
 syncFirebase(true);
 setInterval(function() { if (!isWriting) syncFirebase(false); }, 5000);
