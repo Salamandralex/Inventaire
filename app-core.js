@@ -257,16 +257,24 @@ function showFirebaseLogin(message) {
   if (errorEl) errorEl.textContent = message || "";
 }
 
+function hasSavedFirebaseCredentials() {
+  return !!(getFirebaseApiKey()
+    && (localStorage.getItem(FIREBASE_EMAIL_STORAGE) || "").trim()
+    && localStorage.getItem(FIREBASE_PASSWORD_STORAGE));
+}
+
 function hideFirebaseLogin() {
   var overlay = document.getElementById("firebaseLoginOverlay");
   if (overlay) overlay.classList.add("hidden");
 }
 
+var firebaseRefreshPromise = null;
 function refreshFirebaseToken() {
   var apiKey = getFirebaseApiKey();
   var refreshToken = localStorage.getItem(FIREBASE_REFRESH_TOKEN_STORAGE) || "";
   if (!apiKey || !refreshToken) return Promise.reject(new Error("Connexion Firebase requise"));
-  return fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(apiKey), {
+  if (firebaseRefreshPromise) return firebaseRefreshPromise;
+  firebaseRefreshPromise = fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(apiKey), {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(refreshToken)
@@ -283,7 +291,8 @@ function refreshFirebaseToken() {
   }).catch(function(err) {
     clearFirebaseSession();
     throw err;
-  });
+  }).finally(function() { firebaseRefreshPromise = null; });
+  return firebaseRefreshPromise;
 }
 
 function ensureFirebaseToken() {
@@ -319,14 +328,14 @@ function firebaseFetch(path, options, isRetry) {
     })
     .catch(function(err) {
       if (isRetry) {
-        showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+        if (!hasSavedFirebaseCredentials()) showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
         throw err;
       }
       // Session absente ou renouvellement refusé : reconnexion automatique
       // avec les identifiants des paramètres avant d'afficher l'écran.
       return tryAutoSignInFirebase().then(function(ok) {
         if (ok) return firebaseFetch(path, options, true);
-        showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+        if (!hasSavedFirebaseCredentials()) showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
         throw err;
       });
     });
@@ -403,7 +412,11 @@ function syncFirebase(showBusy) {
     setSyncStatus("busy", "Connexion automatique...");
     tryAutoSignInFirebase().then(function(ok) {
       if (ok) syncFirebase(showBusy);
-      else {
+      else if (hasSavedFirebaseCredentials()) {
+        // Échec passager probable (réseau) : on réessaiera au prochain
+        // cycle de synchronisation, sans afficher l'écran de connexion.
+        setSyncStatus("err", "Reconnexion automatique en attente...");
+      } else {
         setSyncStatus("err", "Connexion Firebase requise");
         showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
       }
@@ -424,6 +437,7 @@ function syncFirebase(showBusy) {
         }
       }
       inventory = list;
+      hideFirebaseLogin();
       localStorage.setItem(CACHE_KEY, JSON.stringify(inventory));
       if (typeof renderInventory === "function") renderInventory();
     });
