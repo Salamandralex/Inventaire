@@ -66,11 +66,11 @@ function updateShoppingBadge() {
 function promptAddToShopping(item) {
   if (!item || !item.name) return;
   if (confirm("Vous avez terminé \"" + item.name + "\".\nL'ajouter à la liste de courses ?")) {
-    addToShoppingList(item.name, item.barcode || "", item.category || "autre", item.brand || "");
+    addToShoppingList(item.name, item.barcode || "", item.category || "autre", item.brand || "", item.image || "");
   }
 }
 
-function addToShoppingList(name, barcode, category, brand) {
+function addToShoppingList(name, barcode, category, brand, image) {
   var cleanName = String(name || "").trim();
   if (!cleanName) return;
   var newItem = {
@@ -79,6 +79,7 @@ function addToShoppingList(name, barcode, category, brand) {
     brand: brand || "",
     barcode: barcode || "",
     category: category || "autre",
+    image: image || "",
     checked: false
   };
   shoppingList.push(newItem);
@@ -274,6 +275,108 @@ function closeRecipeModal() {
   currentModalRecipe = null;
 }
 
+var offImageCache = null;
+var offImagePending = {};
+
+function getOffImageCache() {
+  if (!offImageCache) {
+    try { offImageCache = JSON.parse(localStorage.getItem("inventaire_off_image_cache") || "{}") || {}; }
+    catch (e) { offImageCache = {}; }
+  }
+  return offImageCache;
+}
+
+// Image d'un article du panier : image enregistrée, sinon celle de
+// l'inventaire pour le même EAN, sinon Open Food Facts (mise en cache).
+function resolveShoppingImages() {
+  var cache = getOffImageCache();
+  var changed = false;
+  for (var i = 0; i < shoppingList.length; i++) {
+    var it = shoppingList[i];
+    if (it.image || !it.barcode) continue;
+    var ean = String(it.barcode).trim();
+    if (!ean) continue;
+
+    var fromInventory = "";
+    for (var j = 0; j < inventory.length; j++) {
+      if (inventory[j].barcode && String(inventory[j].barcode).trim() === ean && inventory[j].image) {
+        fromInventory = inventory[j].image;
+        break;
+      }
+    }
+    if (fromInventory) {
+      it.image = fromInventory;
+      changed = true;
+      writeShoppingItem(it);
+      continue;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(cache, ean)) {
+      if (cache[ean]) {
+        it.image = cache[ean];
+        changed = true;
+        writeShoppingItem(it);
+      }
+      continue;
+    }
+
+    if (offImagePending[ean]) continue;
+    offImagePending[ean] = true;
+    (function(item, code) {
+      fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=image_front_small_url,image_front_url")
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(data) {
+          var url = "";
+          if (data && data.product) url = data.product.image_front_small_url || data.product.image_front_url || "";
+          var c = getOffImageCache();
+          c[code] = url;
+          localStorage.setItem("inventaire_off_image_cache", JSON.stringify(c));
+          if (url && !item.image) {
+            item.image = url;
+            localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+            writeShoppingItem(item);
+            renderShoppingList();
+          }
+        })
+        .catch(function() { /* hors ligne : on réessaiera plus tard */ })
+        .finally(function() { delete offImagePending[code]; });
+    })(it, ean);
+  }
+  if (changed) localStorage.setItem(SHOPPING_CACHE_KEY, JSON.stringify(shoppingList));
+}
+
+function shoppingItemHtml(it, activeDrives) {
+  var catObj = getCategoryObj(it.category || "autre");
+  var queryTerm = it.barcode ? it.barcode : it.name;
+
+  var linksHtml = "";
+  if (it.barcode) {
+    linksHtml += '<button type="button" data-action="openProductModal" data-barcode="' + encodeURIComponent(it.barcode) + '" class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold active:scale-95">ℹ️ Fiche</button>';
+  }
+  for (var d = 0; d < activeDrives.length; d++) {
+    var dr = activeDrives[d];
+    linksHtml += '<a href="' + dr.url(queryTerm) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold active:scale-95">🛒 ' + dr.label + '</a>';
+  }
+
+  var imgHtml = it.image
+    ? '<img src="' + escapeHtml(it.image) + '" alt="" loading="lazy" class="w-12 h-12 rounded-xl object-contain bg-slate-50 border border-slate-100 shrink-0" />'
+    : '<div class="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-xl shrink-0">' + catObj.icon + '</div>';
+
+  return '<div class="p-3 rounded-2xl border ' + (it.checked ? 'bg-slate-50 border-slate-200 opacity-60' : 'bg-white border-slate-200 shadow-sm') + ' space-y-2">' +
+    '<div class="flex items-center gap-2.5">' +
+      '<input type="checkbox" data-action="toggleShopCheck" data-id="' + it.id + '" ' + (it.checked ? 'checked' : '') + ' class="w-4 h-4 accent-emerald-700 shrink-0" />' +
+      imgHtml +
+      '<label class="min-w-0 flex-1 cursor-pointer">' +
+        '<div class="text-sm font-bold truncate ' + (it.checked ? 'line-through text-slate-500' : 'text-slate-900') + '">' + escapeHtml(it.name) + '</div>' +
+        (it.brand ? '<div class="text-[11px] text-slate-500 truncate">' + escapeHtml(it.brand) + '</div>' : '') +
+        (it.barcode ? '<div class="text-[10px] text-slate-400 font-mono truncate">EAN ' + escapeHtml(it.barcode) + '</div>' : '') +
+      '</label>' +
+      '<button type="button" data-action="deleteShop" data-id="' + it.id + '" class="text-slate-400 hover:text-red-600 px-1.5 text-sm font-bold shrink-0">×</button>' +
+    '</div>' +
+    (linksHtml ? '<div class="flex items-center gap-1.5 flex-wrap pl-[74px]">' + linksHtml + '</div>' : '') +
+  '</div>';
+}
+
 function renderShoppingList() {
   updateShoppingBadge();
   var container = document.getElementById("shoppingListContainer");
@@ -284,43 +387,52 @@ function renderShoppingList() {
     return;
   }
 
-  var sorted = shoppingList.slice().sort(function(a, b) {
-    if (!!a.checked !== !!b.checked) return a.checked ? 1 : -1;
-    return (a.category || "autre").localeCompare(b.category || "autre");
-  });
+  resolveShoppingImages();
 
   var activeDrives = DRIVES.filter(function(d) { return enabledDrives.indexOf(d.id) !== -1; });
-  var html = "";
-  for (var i = 0; i < sorted.length; i++) {
-    var it = sorted[i];
-    var catObj = getCategoryObj(it.category || "autre");
-    var queryTerm = it.barcode ? it.barcode : it.name;
+  var pending = shoppingList.filter(function(it) { return !it.checked; });
+  var checked = shoppingList.filter(function(it) { return it.checked; });
 
-    var linksHtml = "";
-    if (it.barcode) {
-      linksHtml += '<button type="button" data-action="openProductModal" data-barcode="' + encodeURIComponent(it.barcode) + '" class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold active:scale-95">ℹ️ Fiche</button>';
-    }
-    for (var d = 0; d < activeDrives.length; d++) {
-      var dr = activeDrives[d];
-      linksHtml += '<a href="' + dr.url(queryTerm) + '" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold active:scale-95">🛒 ' + dr.label + '</a>';
-    }
-
-    html +=
-      '<div class="p-3 rounded-2xl border ' + (it.checked ? 'bg-slate-50 border-slate-200 opacity-60' : 'bg-white border-slate-200 shadow-sm') + ' space-y-2">' +
-        '<div class="flex items-center justify-between gap-2">' +
-          '<label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">' +
-            '<input type="checkbox" data-action="toggleShopCheck" data-id="' + it.id + '" ' + (it.checked ? 'checked' : '') + ' class="w-4 h-4 accent-emerald-700 shrink-0" />' +
-            '<div class="min-w-0 flex-1">' +
-              '<div class="text-sm font-bold truncate ' + (it.checked ? 'line-through text-slate-500' : 'text-slate-900') + '">' + it.name + '</div>' +
-              (it.brand ? '<div class="text-[11px] text-slate-500 truncate">' + it.brand + '</div>' : '') +
-            '</div>' +
-          '</label>' +
-          '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">' + catObj.icon + '</span>' +
-          '<button type="button" data-action="deleteShop" data-id="' + it.id + '" class="text-slate-400 hover:text-red-600 px-1.5 text-sm font-bold">×</button>' +
-        '</div>' +
-        (linksHtml ? '<div class="flex items-center gap-1.5 flex-wrap pl-6">' + linksHtml + '</div>' : '') +
-      '</div>';
+  // Articles à prendre, rangés par catégorie (ordre des rayons de
+  // l'application), puis par nom dans chaque catégorie.
+  var byCat = {};
+  for (var i = 0; i < pending.length; i++) {
+    var cid = getCategoryObj(pending[i].category || "autre").id;
+    if (!byCat[cid]) byCat[cid] = [];
+    byCat[cid].push(pending[i]);
   }
+
+  var html = "";
+  for (var c = 0; c < CATEGORIES.length; c++) {
+    var cat = CATEGORIES[c];
+    var list = byCat[cat.id];
+    if (!list || list.length === 0) continue;
+    list.sort(function(a, b) { return String(a.name || "").localeCompare(String(b.name || ""), "fr"); });
+
+    html += '<div class="space-y-2 pt-1">' +
+      '<div class="flex items-center gap-2 px-1">' +
+        '<span class="text-base">' + cat.icon + '</span>' +
+        '<span class="text-xs font-extrabold uppercase tracking-wide text-slate-700">' + cat.label + '</span>' +
+        '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">' + list.length + '</span>' +
+        '<span class="flex-1 border-t border-slate-200"></span>' +
+      '</div>';
+    for (var j = 0; j < list.length; j++) html += shoppingItemHtml(list[j], activeDrives);
+    html += '</div>';
+  }
+
+  if (checked.length > 0) {
+    checked.sort(function(a, b) { return String(a.name || "").localeCompare(String(b.name || ""), "fr"); });
+    html += '<div class="space-y-2 pt-2">' +
+      '<div class="flex items-center gap-2 px-1">' +
+        '<span class="text-base">✅</span>' +
+        '<span class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Déjà pris</span>' +
+        '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600">' + checked.length + '</span>' +
+        '<span class="flex-1 border-t border-slate-200"></span>' +
+      '</div>';
+    for (var k = 0; k < checked.length; k++) html += shoppingItemHtml(checked[k], activeDrives);
+    html += '</div>';
+  }
+
   container.innerHTML = html;
 }
 
