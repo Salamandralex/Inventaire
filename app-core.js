@@ -5,6 +5,7 @@ var FIREBASE_REFRESH_TOKEN_STORAGE = "inventaire_firebase_refresh_token";
 var FIREBASE_ID_TOKEN_STORAGE = "inventaire_firebase_id_token";
 var FIREBASE_TOKEN_EXPIRY_STORAGE = "inventaire_firebase_token_expiry";
 var FIREBASE_EMAIL_STORAGE = "inventaire_firebase_email";
+var FIREBASE_PASSWORD_STORAGE = "inventaire_firebase_password";
 var CACHE_KEY = "inventaire_courses_cache";
 var SHOPPING_CACHE_KEY = "inventaire_shopping_cache";
 var RECIPES_CACHE_KEY = "inventaire_recipes_cache";
@@ -325,10 +326,27 @@ function signInFirebase(email, password, apiKey) {
         throw new Error(code);
       }
       localStorage.setItem(FIREBASE_API_KEY_STORAGE, apiKey);
+      localStorage.setItem(FIREBASE_EMAIL_STORAGE, email);
+      localStorage.setItem(FIREBASE_PASSWORD_STORAGE, password);
       saveFirebaseSession(data);
       return data;
     });
   });
+}
+
+var firebaseAutoSignInPromise = null;
+function tryAutoSignInFirebase() {
+  var apiKey = getFirebaseApiKey();
+  var email = (localStorage.getItem(FIREBASE_EMAIL_STORAGE) || "").trim();
+  var password = localStorage.getItem(FIREBASE_PASSWORD_STORAGE) || "";
+  if (!apiKey || !email || !password) return Promise.resolve(false);
+  if (!firebaseAutoSignInPromise) {
+    firebaseAutoSignInPromise = signInFirebase(email, password, apiKey)
+      .then(function() { hideFirebaseLogin(); return true; })
+      .catch(function() { return false; })
+      .finally(function() { firebaseAutoSignInPromise = null; });
+  }
+  return firebaseAutoSignInPromise;
 }
 
 function initFirebaseAuthUi() {
@@ -364,8 +382,14 @@ function initFirebaseAuthUi() {
 
 function syncFirebase(showBusy) {
   if (!getFirebaseApiKey() || !localStorage.getItem(FIREBASE_REFRESH_TOKEN_STORAGE)) {
-    setSyncStatus("err", "Connexion Firebase requise");
-    showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+    setSyncStatus("busy", "Connexion automatique...");
+    tryAutoSignInFirebase().then(function(ok) {
+      if (ok) syncFirebase(showBusy);
+      else {
+        setSyncStatus("err", "Connexion Firebase requise");
+        showFirebaseLogin("Connectez-vous pour synchroniser vos données.");
+      }
+    });
     return;
   }
   if (showBusy) setSyncStatus("busy", "Synchronisation...");

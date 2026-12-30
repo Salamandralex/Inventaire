@@ -618,6 +618,8 @@ function openSettingsView() {
   switchView("viewSettings");
   document.getElementById("settingDbUrl").value = FIREBASE_URL;
   document.getElementById("settingFirebaseApiKey").value = getFirebaseApiKey();
+  document.getElementById("settingFirebaseEmail").value = localStorage.getItem(FIREBASE_EMAIL_STORAGE) || "";
+  document.getElementById("settingFirebasePassword").value = localStorage.getItem(FIREBASE_PASSWORD_STORAGE) || "";
 
   document.getElementById("settingGroqKey").value = localStorage.getItem(GROQ_KEY_STORAGE) || "";
   document.getElementById("settingGeminiKey").value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
@@ -672,6 +674,14 @@ function saveSettingsUrl() {
   if (firebaseApiKey) localStorage.setItem(FIREBASE_API_KEY_STORAGE, firebaseApiKey);
   else localStorage.removeItem(FIREBASE_API_KEY_STORAGE);
 
+  var firebaseEmail = document.getElementById("settingFirebaseEmail").value.trim();
+  if (firebaseEmail) localStorage.setItem(FIREBASE_EMAIL_STORAGE, firebaseEmail);
+  else localStorage.removeItem(FIREBASE_EMAIL_STORAGE);
+
+  var firebasePassword = document.getElementById("settingFirebasePassword").value;
+  if (firebasePassword) localStorage.setItem(FIREBASE_PASSWORD_STORAGE, firebasePassword);
+  else localStorage.removeItem(FIREBASE_PASSWORD_STORAGE);
+
   var aiPayload = {
     groqKey: groqKey,
     geminiKey: gemKey,
@@ -683,7 +693,12 @@ function saveSettingsUrl() {
   switchView("viewInventory");
   renderInventory();
   renderShoppingList();
-  writeAiSettings(aiPayload).then(function() { syncFirebase(true); });
+  var ensureSession = localStorage.getItem(FIREBASE_REFRESH_TOKEN_STORAGE)
+    ? Promise.resolve(true)
+    : tryAutoSignInFirebase();
+  ensureSession.then(function() {
+    return writeAiSettings(aiPayload);
+  }).then(function() { syncFirebase(true); });
 }
 
 function resetSettingsUrl() {
