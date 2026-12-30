@@ -80,6 +80,7 @@
       <div class="flex-1 min-w-0 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <input type="text" id="searchInput" placeholder="Rechercher..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+          <button type="button" id="inventoryDisplayToggle" data-action="toggleInventoryDisplay" title="Changer l'affichage des catégories" class="px-2.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-[11px] font-bold shrink-0 active:scale-95">☰ Sections</button>
         </div>
         <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           <button type="button" data-action="filter" data-val="all" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-700 text-white shrink-0">Tous</button>
@@ -143,11 +144,15 @@
     </section>
 
     <!-- VUE 1C : COURSES -->
-    <section id="viewShopping" class="hidden space-y-3">
+    <section id="viewShopping" class="hidden">
+     <div class="flex items-start gap-2.5">
+      <aside id="shoppingCategoryRail" class="hidden sticky top-[88px] w-[54px] shrink-0 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm flex-col gap-1 max-h-[calc(100vh-105px)] overflow-y-auto no-scrollbar"></aside>
+      <div class="flex-1 min-w-0 space-y-3">
       <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-extrabold text-slate-800">🛒 Liste de courses</h2>
           <div class="flex items-center gap-1.5">
+            <button type="button" id="shoppingDisplayToggle" data-action="toggleShoppingDisplay" title="Changer l'affichage des catégories" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold active:scale-95">◧ Colonne</button>
             <button type="button" data-action="copyShoppingList" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold shadow-sm active:scale-95">
               📋 Copier
             </button>
@@ -161,7 +166,13 @@
           <button type="button" data-action="addManualShopping" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-sm font-bold active:scale-95">+</button>
         </div>
       </div>
+      <div id="activeShoppingCategoryHeader" class="hidden flex items-center justify-between px-1">
+        <span id="activeShoppingCategoryTitle" class="text-xs font-extrabold text-slate-700"></span>
+        <button type="button" data-action="selectShoppingCategory" data-val="all" class="text-[11px] text-emerald-700 font-semibold underline">Tout voir</button>
+      </div>
       <div id="shoppingListContainer" class="space-y-2.5"></div>
+      </div>
+     </div>
     </section>
 
     <!-- VUE 2 : SCANNER -->
@@ -545,7 +556,7 @@
       });
     }
   </script>
-  <script src="app-core.js?v=48"></script>
-  <script src="app-ui.js?v=48"></script>
+  <script src="app-core.js?v=49"></script>
+  <script src="app-ui.js?v=49"></script>
 </body>
 </html>

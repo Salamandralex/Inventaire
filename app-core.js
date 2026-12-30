@@ -62,6 +62,12 @@ var generatedIdeas = [];
 
 var currentFilter = "all";
 var currentCategory = "all";
+var currentShoppingCategory = "all";
+// Affichage des catégories, choisi séparément par onglet et mémorisé
+// sur l'appareil : "rail" = colonne de catégories à gauche (filtre),
+// "sections" = articles rangés en sections par catégorie.
+var inventoryDisplayMode = (localStorage.getItem("inventaire_display_inventory") === "sections") ? "sections" : "rail";
+var shoppingDisplayMode = (localStorage.getItem("inventaire_display_shopping") === "rail") ? "rail" : "sections";
 var formCategory = "autre";
 var dateType = "DLC";
 var scannedCode = "";

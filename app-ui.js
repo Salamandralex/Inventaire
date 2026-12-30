@@ -275,6 +275,73 @@ function closeRecipeModal() {
   currentModalRecipe = null;
 }
 
+
+function updateDisplayToggleButtons() {
+  var invBtn = document.getElementById("inventoryDisplayToggle");
+  if (invBtn) invBtn.textContent = (inventoryDisplayMode === "sections") ? "◧ Colonne" : "☰ Sections";
+  var shopBtn = document.getElementById("shoppingDisplayToggle");
+  if (shopBtn) shopBtn.textContent = (shoppingDisplayMode === "rail") ? "☰ Sections" : "◧ Colonne";
+}
+
+function categorySectionHeaderHtml(cat, count) {
+  return '<div class="flex items-center gap-2 px-1">' +
+    '<span class="text-base">' + cat.icon + '</span>' +
+    '<span class="text-xs font-extrabold uppercase tracking-wide text-slate-700">' + cat.label + '</span>' +
+    '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">' + count + '</span>' +
+    '<span class="flex-1 border-t border-slate-200"></span>' +
+  '</div>';
+}
+
+function renderShoppingCategoryRail() {
+  var rail = document.getElementById("shoppingCategoryRail");
+  if (!rail) return;
+  if (shoppingDisplayMode !== "rail") {
+    rail.classList.add("hidden");
+    rail.classList.remove("flex");
+    var hdr0 = document.getElementById("activeShoppingCategoryHeader");
+    if (hdr0) hdr0.classList.add("hidden");
+    return;
+  }
+  rail.classList.remove("hidden");
+  rail.classList.add("flex");
+  var counts = { all: shoppingList.length };
+  for (var i = 0; i < CATEGORIES.length; i++) counts[CATEGORIES[i].id] = 0;
+  for (var j = 0; j < shoppingList.length; j++) {
+    var cid = getCategoryObj(shoppingList[j].category || "autre").id;
+    counts[cid] = (counts[cid] || 0) + 1;
+  }
+  var isAll = (currentShoppingCategory === "all");
+  var html = '<button type="button" data-action="selectShoppingCategory" data-val="all" title="Tous" ' +
+    'class="relative w-full py-2 rounded-xl flex flex-col items-center justify-center transition active:scale-95 ' +
+    (isAll ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100') + '">' +
+    '<span class="text-lg leading-none">🏠</span>' +
+    '<span class="text-[9px] font-bold mt-0.5 leading-none">' + counts.all + '</span>' +
+  '</button>';
+  for (var k = 0; k < CATEGORIES.length; k++) {
+    var c = CATEGORIES[k];
+    var n = counts[c.id] || 0;
+    var active = (currentShoppingCategory === c.id);
+    if (n === 0 && !active) continue;
+    html += '<button type="button" data-action="selectShoppingCategory" data-val="' + c.id + '" title="' + c.label + '" ' +
+      'class="relative w-full py-2 rounded-xl flex flex-col items-center justify-center transition active:scale-95 ' +
+      (active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-700 hover:bg-slate-100') + '">' +
+      '<span class="text-lg leading-none">' + c.icon + '</span>' +
+      '<span class="text-[9px] font-bold mt-0.5 leading-none ' + (active ? 'text-emerald-100' : 'text-slate-500') + '">' + n + '</span>' +
+    '</button>';
+  }
+  rail.innerHTML = html;
+  var header = document.getElementById("activeShoppingCategoryHeader");
+  var title = document.getElementById("activeShoppingCategoryTitle");
+  if (header && title) {
+    if (currentShoppingCategory === "all") header.classList.add("hidden");
+    else {
+      var obj = getCategoryObj(currentShoppingCategory);
+      title.textContent = obj.icon + " " + obj.label + " (" + (counts[currentShoppingCategory] || 0) + ")";
+      header.classList.remove("hidden");
+    }
+  }
+}
+
 var offImageCache = null;
 var offImagePending = {};
 
@@ -379,6 +446,8 @@ function shoppingItemHtml(it, activeDrives) {
 
 function renderShoppingList() {
   updateShoppingBadge();
+  updateDisplayToggleButtons();
+  renderShoppingCategoryRail();
   var container = document.getElementById("shoppingListContainer");
   if (!container) return;
 
@@ -390,8 +459,13 @@ function renderShoppingList() {
   resolveShoppingImages();
 
   var activeDrives = DRIVES.filter(function(d) { return enabledDrives.indexOf(d.id) !== -1; });
-  var pending = shoppingList.filter(function(it) { return !it.checked; });
-  var checked = shoppingList.filter(function(it) { return it.checked; });
+  var inSelectedCategory = function(it) {
+    return shoppingDisplayMode !== "rail"
+      || currentShoppingCategory === "all"
+      || getCategoryObj(it.category || "autre").id === currentShoppingCategory;
+  };
+  var pending = shoppingList.filter(function(it) { return !it.checked && inSelectedCategory(it); });
+  var checked = shoppingList.filter(function(it) { return it.checked && inSelectedCategory(it); });
 
   // Articles à prendre, rangés par catégorie (ordre des rayons de
   // l'application), puis par nom dans chaque catégorie.
@@ -409,15 +483,16 @@ function renderShoppingList() {
     if (!list || list.length === 0) continue;
     list.sort(function(a, b) { return String(a.name || "").localeCompare(String(b.name || ""), "fr"); });
 
-    html += '<div class="space-y-2 pt-1">' +
-      '<div class="flex items-center gap-2 px-1">' +
-        '<span class="text-base">' + cat.icon + '</span>' +
-        '<span class="text-xs font-extrabold uppercase tracking-wide text-slate-700">' + cat.label + '</span>' +
-        '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">' + list.length + '</span>' +
-        '<span class="flex-1 border-t border-slate-200"></span>' +
-      '</div>';
-    for (var j = 0; j < list.length; j++) html += shoppingItemHtml(list[j], activeDrives);
-    html += '</div>';
+    if (shoppingDisplayMode === "sections") {
+      html += '<div class="space-y-2 pt-1">' + categorySectionHeaderHtml(cat, list.length);
+      for (var j = 0; j < list.length; j++) html += shoppingItemHtml(list[j], activeDrives);
+      html += '</div>';
+    } else {
+      for (var j2 = 0; j2 < list.length; j2++) html += shoppingItemHtml(list[j2], activeDrives);
+    }
+  }
+  if (pending.length === 0 && checked.length === 0) {
+    html = '<div class="text-center py-10 text-slate-500 text-xs bg-white rounded-2xl border border-slate-200">Aucun article dans cette catégorie.</div>';
   }
 
   if (checked.length > 0) {
@@ -1187,7 +1262,16 @@ function updateCardQty(id, delta) {
 }
 
 function renderInventory() {
-  renderCategoryRail(); updateShoppingBadge();
+  renderCategoryRail(); updateShoppingBadge(); updateDisplayToggleButtons();
+  var railEl = document.getElementById("categoryRail");
+  if (railEl) {
+    if (inventoryDisplayMode === "sections") railEl.classList.add("hidden");
+    else railEl.classList.remove("hidden");
+  }
+  if (inventoryDisplayMode === "sections") {
+    var catHeader = document.getElementById("activeCategoryHeader");
+    if (catHeader) catHeader.classList.add("hidden");
+  }
   var container = document.getElementById("productList"), q = document.getElementById("searchInput").value.toLowerCase().trim();
   var sorted = inventory.slice().map(normalizeItem).sort(function(a, b) {
     var aPrio = (getItemEffectiveDays(a) <= 3 || a.openedEntries.length > 0) ? 0 : 1;
@@ -1206,7 +1290,7 @@ function renderInventory() {
 
   var filtered = sorted.filter(function(item) {
     var effD = getItemEffectiveDays(item);
-    if (currentCategory !== "all" && (item.category || "autre") !== currentCategory) return false;
+    if (inventoryDisplayMode === "rail" && currentCategory !== "all" && getCategoryObj(item.category || "autre").id !== currentCategory) return false;
     if (currentFilter === "opened" && item.openedEntries.length === 0) return false;
     if (currentFilter === "urgent" && effD > 3) return false;
     if (currentFilter === "DLC" && item.dateType !== "DLC") return false;
@@ -1216,7 +1300,7 @@ function renderInventory() {
   });
 
   if (filtered.length === 0) { container.innerHTML = '<div class="text-center py-10 text-slate-500 text-xs">Aucun article dans cette catégorie.</div>'; return; }
-  var html = "";
+  var cards = [];
   for (var j = 0; j < filtered.length; j++) {
     var it = filtered[j], d = getDays(it.expiryDate), dt = formatFrDate(it.expiryDate);
     var badge = "bg-emerald-100 text-emerald-800", label = "Dans " + d + " j";
@@ -1240,10 +1324,24 @@ function renderInventory() {
     var controlsHtml = isPack
       ? '<div class="flex flex-col items-end gap-1 shrink-0"><div class="flex items-center gap-0.5"><span class="text-[9px] text-slate-500 mr-0.5">U</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded bg-slate-100 font-bold text-xs">+</button></div><div class="flex items-center gap-0.5"><span class="text-[9px] text-emerald-700 mr-0.5">P</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center text-emerald-800">' + packsLeft + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="' + it.packSize + '" class="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">+</button></div></div>'
       : '<div class="flex items-center gap-1 shrink-0"><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="-1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">-</button><span class="text-xs font-bold w-5 text-center">' + it.quantity + '</span><button type="button" data-action="cardQty" data-id="' + it.id + '" data-val="1" class="w-6 h-6 rounded-lg bg-slate-100 font-bold text-xs">+</button></div>';
-    html += '<div class="' + cardStyle + '"><div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer active:opacity-70">' + imgTag +
+    cards.push({ category: catObj.id, html: '<div class="' + cardStyle + '"><div data-action="edit" data-id="' + it.id + '" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer active:opacity-70">' + imgTag +
       '<div class="min-w-0 flex-1"><div class="font-bold text-xs sm:text-sm truncate text-slate-900 underline decoration-slate-300 underline-offset-2">' + it.name + '</div>' +
       '<div class="flex items-center gap-1 mt-0.5 flex-wrap"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">' + catObj.icon + ' ' + catObj.label + '</span>' + (isPack ? '<span class="text-[10px] text-emerald-700 font-semibold">(x' + it.packSize + ')</span>' : '') + offBtn + '</div>' +
-      '<div class="flex items-center gap-1 mt-1 flex-wrap">' + openedBadges + '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span><span class="text-[10px] text-slate-600">' + dt + '</span></div></div></div>' + controlsHtml + '</div>';
+      '<div class="flex items-center gap-1 mt-1 flex-wrap">' + openedBadges + '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ' + badge + '">' + label + '</span><span class="text-[10px] text-slate-600">' + dt + '</span></div></div></div>' + controlsHtml + '</div>' });
+  }
+  var html = "";
+  if (inventoryDisplayMode === "sections") {
+    // Sections par catégorie (ordre des rayons) ; dans chaque section,
+    // le tri par urgence / péremption est conservé.
+    for (var ci = 0; ci < CATEGORIES.length; ci++) {
+      var catCards = cards.filter(function(card) { return card.category === CATEGORIES[ci].id; });
+      if (catCards.length === 0) continue;
+      html += '<div class="space-y-2 pt-1">' + categorySectionHeaderHtml(CATEGORIES[ci], catCards.length);
+      for (var cj = 0; cj < catCards.length; cj++) html += catCards[cj].html;
+      html += '</div>';
+    }
+  } else {
+    for (var ck = 0; ck < cards.length; ck++) html += cards[ck].html;
   }
   container.innerHTML = html;
 }
@@ -1292,6 +1390,17 @@ document.addEventListener("click", function(e) {
   else if (act === "manualCode") onBarcode(document.getElementById("manualBarcodeInput").value.trim());
   else if (act === "newLotFromMatch") openNewLotFromMatch();
   else if (act === "selectCategory") { currentCategory = btn.getAttribute("data-val") || "all"; renderInventory(); }
+  else if (act === "selectShoppingCategory") { currentShoppingCategory = btn.getAttribute("data-val") || "all"; renderShoppingList(); }
+  else if (act === "toggleInventoryDisplay") {
+    inventoryDisplayMode = (inventoryDisplayMode === "sections") ? "rail" : "sections";
+    localStorage.setItem("inventaire_display_inventory", inventoryDisplayMode);
+    renderInventory();
+  }
+  else if (act === "toggleShoppingDisplay") {
+    shoppingDisplayMode = (shoppingDisplayMode === "rail") ? "sections" : "rail";
+    localStorage.setItem("inventaire_display_shopping", shoppingDisplayMode);
+    renderShoppingList();
+  }
   else if (act === "setFormCategory") { formCategory = btn.getAttribute("data-val") || "autre"; renderFormCategoryGrid(); }
   else if (act === "toggleIdeaIng") {
     var ingName = btn.getAttribute("data-val");
